@@ -11,7 +11,9 @@ import { Field, errorMessage, translate, type DebtEditor, type RecordChange } fr
 
 function debtChoiceLabel(entry: Entry, balance: number, lang: Lang) {
   const t = translate(lang);
-  return `${entry.date} · ${money(debtPrincipal(entry), entry.currency, lang)} · ${t('المتبقي', 'Outstanding')} ${money(balance, entry.currency, lang)} · ${entry.description}`;
+  const principal = debtPrincipal(entry);
+  const outstanding = balance < principal ? ` · ${t('المتبقي', 'Outstanding')} ${money(balance, entry.currency, lang)}` : '';
+  return `${entry.description} · ${money(principal, entry.currency, lang)}${outstanding} · ${entry.date}`;
 }
 
 export function DebtEditorDialog({ editor, data, lang, close, save }: {
@@ -224,7 +226,9 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
               {movement && <datalist id="debt-people">{debtAccounts(data.entries).map(account => <option key={account.key} value={account.name} />)}</datalist>}
             </Field>}
           </>}
-          {choices.length > 0 && <Field title={t('مقابل أي دين؟ (اختياري)', 'Apply to which debt? (optional)')} wide>
+          {choices.length > 0 && <Field title={direction === 'give'
+            ? t('أي دين علينا تريد سداده؟ (اختياري)', 'Which debt do you want to pay? (optional)')
+            : t('أي دين لنا تريد تحصيله؟ (اختياري)', 'Which debt are you collecting? (optional)')} wide>
             <select value={targetId} onChange={event => selectDebt(event.target.value)}>
               <option value="">{t('توزيع تلقائي · الأقدم أولًا', 'Automatic allocation · oldest first')}</option>
               {choices.map(({ entry, balance }) => <option key={entry.id} value={entry.id}>{debtChoiceLabel(entry, balance, lang)}</option>)}
