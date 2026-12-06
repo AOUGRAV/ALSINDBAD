@@ -5,7 +5,7 @@ import { Check, Paperclip, ScanText, X } from 'lucide-react';
 import { currencies, kinds, kindLabels, debtBalance, inventory, minor, today, toSar, validateEntry, validateLoad, type AccountNote, type CashTransfer, type Container, type ContainerDraft, type Currency, type Dataset, type Entry, type InvoiceLoadDraft, type Kind, type Lang, type LoadDraft } from '@/lib/domain';
 import { MoneyAmount, PoundEquivalent } from './money-amount';
 import { receiptAccept, receiptExtension } from '@/lib/receipt';
-import { type DebtMovement, type MovementAllocation, type MovementDirection } from '@/lib/debt-accounts';
+import { type DebtMovement, type EntryRevision, type MovementAllocation, type MovementDirection } from '@/lib/debt-accounts';
 
 export const translate = (lang: Lang) => (ar: string, en: string) => lang === 'ar' ? ar : en;
 export const errorMessage = (error: unknown) => error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
@@ -17,9 +17,10 @@ export type RecordEditor = { type: 'entry'; kind?: Kind; container?: Container; 
 export type DebtEditor = { type: 'debt'; original?: Entry } | { type: 'settlement'; debt: Entry; original?: Entry } |
   { type: 'movement'; original?: never; party?: string; direction?: MovementDirection; currency?: Currency; scope?: Entry['scope'] };
 export type PurchaseEditor = { type: 'purchase'; original?: Entry };
-export type Editor = RecordEditor | DebtEditor | PurchaseEditor | { type: 'manifest'; container?: Container } | { type: 'transfer'; original?: CashTransfer } |
+export type Editor = RecordEditor | DebtEditor | PurchaseEditor | { type: 'payment-target'; rows: Entry[] } | { type: 'manifest'; container?: Container } | { type: 'transfer'; original?: CashTransfer } |
   { type: 'invoice-payment'; original: Entry } | { type: 'custody-exclusion'; original: Entry; excluded: boolean };
-export type RecordChange = { type: 'entry'; value: Entry; receipt?: File; original?: Entry; reason: string } |
+export type RecordChange = { type: 'entry'; value: Entry; receipt?: File; original?: Entry; reason: string; currencyPayments?: EntryRevision[] } |
+  { type: 'payment-target'; rows: EntryRevision[]; debtId: string } |
   { type: 'account-note'; value: Pick<AccountNote, 'party_key' | 'notes'>; expected: number } |
   { type: 'transfer'; value: CashTransfer; expected: number; remove?: boolean } |
   { type: 'custody-exclusion'; original: Entry; excluded: boolean } |

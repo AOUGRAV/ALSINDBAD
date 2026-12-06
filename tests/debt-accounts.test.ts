@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { debtAccounts, planDebtMovement } from '../src/lib/debt-accounts';
+import { convertLinkedPayment, debtAccounts, planDebtMovement, settlementChoices } from '../src/lib/debt-accounts';
 import { emptyData, prepareDebtEntry } from '../src/lib/domain';
 
 const fields = {
@@ -25,4 +25,27 @@ test('one outgoing movement settles the oldest loans in the same account, curren
   const [account] = debtAccounts(entries);
   assert.equal(account.entries.length, 4);
   assert.deepEqual([...account.balances.values()].map(balance => balance.amount), [-12500, -9999]);
+});
+
+test('a selected loan can receive the whole payment even with earlier loans still open', () => {
+  const data = emptyData();
+  const older = prepareDebtEntry({ ...fields, id: randomUUID(), date: '2026-11-07', amount: 11_250_000, direction: 'payable' }, data);
+  const selected = prepareDebtEntry({ ...fields, id: randomUUID(), date: '2026-11-08', amount: 25_000_000, direction: 'payable' }, data);
+  data.entries.push(older, selected);
+  const choices = settlementChoices(data.entries, fields.party, 'give', fields.date);
+  assert.deepEqual(choices.map(({ entry, balance }) => [entry.id, balance]), [[older.id, older.amount], [selected.id, selected.amount]]);
+  const payment = prepareDebtEntry({ ...fields, id: randomUUID(), debt: choices[1].entry, amount: 25_000_000 }, data);
+  assert.equal(payment.settles_id, selected.id);
+  data.entries.push(payment);
+  assert.deepEqual(settlementChoices(data.entries, fields.party, 'give', fields.date), [{ entry: older, balance: older.amount }]);
+});
+
+test('payment conversion preserves the SAR amount, including when the converted units round', () => {
+  const data = emptyData();
+  const debt = prepareDebtEntry({ ...fields, id: randomUUID(), amount: 99_999, direction: 'payable' }, data);
+  const payment = prepareDebtEntry({ ...fields, id: randomUUID(), debt, amount: 25_601 }, { ...data, entries: [debt] });
+  const converted = convertLinkedPayment(payment, 'GBP', 5);
+  assert.deepEqual(converted, { amount: 5120, rate: 5.000195 });
+  assert.deepEqual(convertLinkedPayment({ ...payment, ...converted!, currency: 'GBP' }, 'SAR', 1), { amount: 25_601, rate: 1 });
+  assert.equal(convertLinkedPayment({ ...payment, amount: 1 }, 'GBP', 5), null);
 });

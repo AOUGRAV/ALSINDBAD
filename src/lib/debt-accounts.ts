@@ -1,9 +1,10 @@
-import { debtPrincipal, debtSide, type Entry } from './domain';
+import { debtPrincipal, debtSide, rateForSarTotal, toSar, type Entry } from './domain';
 
 export type MovementDirection = 'take' | 'give';
 export type DebtMovement = Pick<Entry, 'id' | 'party' | 'date' | 'currency' | 'scope' | 'amount' | 'rate' | 'method' | 'description' | 'category' | 'opening'> &
   { direction: MovementDirection; separate: boolean };
 export type MovementAllocation = { debt_id: string; amount: number };
+export type EntryRevision = Pick<Entry, 'id' | 'revision'>;
 type Balance = Pick<Entry, 'currency' | 'scope' | 'amount'>;
 
 export const debtAccountKey = (party: string) => party.trim().toLowerCase();
@@ -40,22 +41,35 @@ export function debtAccounts(entries: Entry[]) {
 }
 
 type PlanInput = Pick<DebtMovement, 'party' | 'currency' | 'scope' | 'date' | 'direction' | 'amount' | 'separate' | 'opening'>;
+export function settlementChoices(entries: Entry[], party: string, direction: MovementDirection, date: string) {
+  const key = debtAccountKey(party);
+  const opposite = direction === 'take' ? 'receivable' : 'payable';
+  const paid = paymentTotals(entries);
+  return entries.filter(e => !e.voided_at && e.date <= date && debtAccountKey(e.party) === key && debtSide(e) === opposite)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id.localeCompare(b.id)))
+    .map(entry => ({ entry, balance: debtPrincipal(entry) - (paid.get(entry.id) ?? 0) })).filter(({ balance }) => balance > 0);
+}
+
 export function planDebtMovement(entries: Entry[], movement: PlanInput) {
   const allocations: MovementAllocation[] = [];
   let remaining = movement.amount;
   if (!Number.isSafeInteger(remaining) || remaining <= 0 || movement.separate || movement.opening) return { allocations, remaining };
-  const key = debtAccountKey(movement.party);
-  const opposite = movement.direction === 'take' ? 'receivable' : 'payable';
-  const paid = paymentTotals(entries);
-  const candidates = entries.filter(e => !e.voided_at && e.currency === movement.currency && e.scope === movement.scope &&
-    e.date <= movement.date && debtAccountKey(e.party) === key && debtPrincipal(e) > 0 && debtSide(e) === opposite)
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id.localeCompare(b.id)));
-  for (const debt of candidates) {
-    const amount = Math.min(remaining, debtPrincipal(debt) - (paid.get(debt.id) ?? 0));
-    if (amount <= 0) continue;
+  for (const { entry: debt, balance } of settlementChoices(entries, movement.party, movement.direction, movement.date)) {
+    if (debt.currency !== movement.currency || debt.scope !== movement.scope) continue;
+    const amount = Math.min(remaining, balance);
     allocations.push({ debt_id: debt.id, amount });
     remaining -= amount;
     if (remaining === 0) break;
   }
   return { allocations, remaining };
+}
+
+export function convertLinkedPayment(payment: Entry, currency: Entry['currency'], debtRate: number) {
+  const total = toSar(payment.amount, payment.rate);
+  const scaledRate = BigInt(Math.round(debtRate * 1_000_000));
+  if (scaledRate <= 0n) return null;
+  const amount = Number((BigInt(total) * 1_000_000n + scaledRate / 2n) / scaledRate);
+  if (amount < 1 || amount > 100_000_000_000) return null;
+  const rate = currency === 'SAR' ? 1 : toSar(amount, debtRate) === total ? debtRate : rateForSarTotal(amount, total);
+  return rate !== null && toSar(amount, rate) === total ? { amount, rate } : null;
 }

@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { type AccountNote, type CashTransfer, type Dataset, type Entry, type Container, type ContainerDraft, type ContainerExpenses, type InvoiceLoadDraft, type LoadDraft } from './domain';
 import { receiptExtension } from './receipt';
-import { type DebtMovement, type MovementAllocation } from './debt-accounts';
+import { type DebtMovement, type EntryRevision, type MovementAllocation } from './debt-accounts';
 import { downloadBlob } from './download-report';
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -56,6 +56,16 @@ export async function reviseEntry(original: Entry, reason: string, replacement: 
   const { error } = await supabase().rpc('revise_entry', {
     target: original.id, expected: original.revision, reason, payload: replacement ? entryPayload(replacement) : null,
   });
+  if (error) throw error;
+}
+export async function correctDebtCurrency(original: Entry, replacement: Entry, payments: EntryRevision[]) {
+  const { error } = await supabase().rpc('correct_debt_currency', {
+    target: original.id, expected: original.revision, payload: replacement, expected_payments: payments,
+  });
+  if (error) throw error;
+}
+export async function reassignDebtPayment(debtId: string, rows: EntryRevision[]) {
+  const { error } = await supabase().rpc('reassign_debt_payment', { target_debt: debtId, expected_rows: rows });
   if (error) throw error;
 }
 export async function saveContainerManifest(container: ContainerDraft, lines: InvoiceLoadDraft[], expected?: number, expenses?: ContainerExpenses) {

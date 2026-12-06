@@ -5,9 +5,9 @@ import dynamic from 'next/dynamic';
 import { Calculator, ChartNoAxesCombined, CircleDollarSign, ClipboardList, Globe2, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, RefreshCw, Ship, ShoppingBag, Wallet, X } from 'lucide-react';
 import { activeEntries, emptyData, type Container, type Dataset, type Lang } from '@/lib/domain';
 import { debtAccounts, debtAccountKey } from '@/lib/debt-accounts';
-import { advanceContainer, configured, downloadReceipt, loadData, reviseEntry, saveAccountNote, saveCashTransfer, saveContainerManifest, saveDebtMovement, saveEntry, saveLoad, setCustodyExclusion, supabase, uploadReceipt, WorkspaceAccessError } from '@/lib/storage';
+import { advanceContainer, configured, correctDebtCurrency, downloadReceipt, loadData, reassignDebtPayment, reviseEntry, saveAccountNote, saveCashTransfer, saveContainerManifest, saveDebtMovement, saveEntry, saveLoad, setCustodyExclusion, supabase, uploadReceipt, WorkspaceAccessError } from '@/lib/storage';
 import { EditorDialog, errorMessage, translate, type Editor, type RecordChange } from './forms';
-import { DebtEditorDialog } from './debt-editor';
+import { DebtEditorDialog, PaymentTargetDialog } from './debt-editor';
 import { DebtAccounts } from './debt-accounts';
 import { PurchaseEditorDialog } from './purchase-editor';
 import { ShipmentEditor } from './shipment-editor';
@@ -182,8 +182,11 @@ export default function Workspace() {
     } else if (change.type === 'entry') {
       const entry = change.value;
       if (change.receipt) entry.receipt_path = await uploadReceipt(change.receipt, entry.id);
-      if (change.original) await reviseEntry(change.original, change.reason, entry);
+      if (change.original && change.currencyPayments) await correctDebtCurrency(change.original, entry, change.currencyPayments);
+      else if (change.original) await reviseEntry(change.original, change.reason, entry);
       else await saveEntry(entry);
+    } else if (change.type === 'payment-target') {
+      await reassignDebtPayment(change.debtId, change.rows);
     } else if (change.type === 'movement') {
       const path = change.receipt ? await uploadReceipt(change.receipt, change.value.id) : undefined;
       await saveDebtMovement(change.value, change.allocations, path);
@@ -301,6 +304,8 @@ export default function Workspace() {
       ? <ShipmentEditor container={editor.container} data={data} lang={lang} close={() => setEditor(null)} save={record} />
       : editor.type === 'purchase'
       ? <PurchaseEditorDialog editor={editor} data={data} lang={lang} close={() => setEditor(null)} save={record} />
+      : editor.type === 'payment-target'
+      ? <PaymentTargetDialog rows={editor.rows} data={data} lang={lang} close={() => setEditor(null)} save={record} />
       : editor.type === 'debt' || editor.type === 'settlement' || editor.type === 'movement'
       ? <DebtEditorDialog editor={editor} data={data} lang={lang} close={() => setEditor(null)} save={record} />
       : <EditorDialog editor={editor} data={data} lang={lang} close={() => setEditor(null)} save={record} onReceipt={receipt} openPurchase={() => setEditor({ type: 'purchase' })}

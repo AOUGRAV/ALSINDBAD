@@ -136,13 +136,19 @@ export function DebtAccounts({ entries, notes = [], save, lang, selected, select
     </div>
     <div className="manifest-picker">
       <h3>{t('حركات الحساب', 'Account movements')}</h3>
-      {movements.map(({ key, rows, first, label, amount }) =>
-        <article className="purchase-item account-movement" key={key}>
+      {movements.map(({ key, rows, first, label, amount }) => {
+        const targets = [...new Set(rows.flatMap(row => row.settles_id ? [row.settles_id] : []))];
+        const linked = targets.length === 1 && rows.every(row => row.settles_id) ? account.entries.find(row => row.id === targets[0]) : undefined;
+        return <article className="purchase-item account-movement" key={key}>
           <div className="manifest-invoice-head"><div><strong>{label}</strong><small><bdi>{first.date}</bdi> · {first.scope === 'personal' ? t('شخصي', 'Personal') : t('تجاري', 'Business')}</small></div>
             <strong><MoneyAmount amount={amount} currency={first.currency} lang={lang} /></strong></div>
           {first.description !== label && <p>{first.description}</p>}
           {first.notes && <p className="record-note">{first.notes}</p>}
+          {linked && <p className="record-note">{t('مقابل دين', 'Applied to debt')} · <bdi>{linked.date}</bdi> · <MoneyAmount amount={debtPrincipal(linked)} currency={linked.currency} lang={lang} /></p>}
           {rows.every(row => row.custody_excluded) && <span className="tag">{t('مستبعدة من العهدة', 'Excluded from custody')}</span>}
+          {targets.length > 0 && <div className="actions"><button className="btn secondary" onClick={() => edit({ type: 'payment-target', rows })}>
+            {t('تعديل ربط الدفعة', 'Change payment allocation')}
+          </button></div>}
           {rows.length === 1 ? <AccountActions row={first} account={account} lang={lang} edit={edit} onReceipt={onReceipt} /> :
             <details className="detail"><summary>{t('تفاصيل توزيع المبلغ', 'Allocation details')}</summary>
               {rows.map(row => <div className="split-line account-part" key={row.id}>
@@ -150,7 +156,8 @@ export function DebtAccounts({ entries, notes = [], save, lang, selected, select
                 <AccountActions row={row} account={account} lang={lang} edit={edit} onReceipt={onReceipt} />
               </div>)}
             </details>}
-        </article>)}
+        </article>;
+      })}
       {account.open.length > 0 && <details className="detail">
         <summary>{t('الديون المفتوحة', 'Open debts')}</summary>
         {account.open.map(({ entry, amount }) => <div className="split-line account-part" key={entry.id}>
