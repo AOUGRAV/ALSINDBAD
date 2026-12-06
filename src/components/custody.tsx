@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftRight, Check, Download, Pencil, Trash2, Wallet, X } from 'lucide-react';
 import { currencies, kindLabels, minor, today, validateEntry, type CashTransfer, type Dataset, type Entry, type Lang } from '@/lib/domain';
-import { cashAccount, custodyLedger, custodyPeriod } from '@/lib/custody';
+import { cashAccount, custodyLedger, custodyPeriod, type CashAccount } from '@/lib/custody';
 import { custodyReport } from '@/lib/detail-reports';
 import { Empty } from './views';
 import { Field, errorMessage, translate, type Editor, type RecordChange } from './forms';
@@ -16,12 +16,13 @@ export function Custody({ data, lang, edit, onReceipt }: {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [filter, setFilter] = useState<'all' | 'funding' | 'outgoing' | 'transfer' | 'excluded'>('all');
+  const [account, setAccount] = useState<CashAccount | 'all'>('all');
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const ledger = custodyLedger(data.entries, data.cash_transfers);
   const period = custodyPeriod(ledger, from, to);
-  const rows = [...period.rows].reverse().filter(row => filter === 'all' || (filter === 'transfer' ? row.transfer :
-    filter === 'funding' ? row.entry?.kind === 'funding' : row.amount < 0));
+  const rows = [...period.rows].reverse().filter(row => (account === 'all' || row[account] !== 0) &&
+    (filter === 'all' || (filter === 'transfer' ? row.transfer : filter === 'funding' ? row.entry?.kind === 'funding' : row.amount < 0)));
   const validDates = !from || !to || from <= to;
   async function exportExcel() {
     if (exporting || !validDates) return;
@@ -33,13 +34,25 @@ export function Custody({ data, lang, edit, onReceipt }: {
     } catch (problem) { setExportError(errorMessage(problem)); }
     finally { setExporting(false); }
   }
-  const excludedEntries = data.entries.filter(entry => entry.custody_excluded && !entry.voided_at &&
+  const excludedEntries = data.entries.filter(entry => entry.custody_excluded && !entry.voided_at && (account === 'all' || cashAccount(entry.method) === account) &&
     (!from || entry.date >= from) && (!to || entry.date <= to)).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   const metrics = [
     { label: t('إجمالي المستلم', 'Total received'), amount: period.incoming },
     { label: t('إجمالي المصروف', 'Total paid'), amount: period.outgoing },
     { label: to ? t('المتبقي حتى نهاية الفترة', 'Balance at period end') : t('المتبقي معك', 'Remaining funds'), amount: period.remaining },
   ];
+  const accountLabels = {cash: t('الكاش', 'Cash'), bank: t('البنك والبطاقة', 'Bank and card')};
+  function chooseAccount(next: typeof account) {
+    setAccount(next);
+    setFilter('all');
+  }
+  const entryActions = (entry: Entry) => <div className="actions custody-row-actions">
+    <button className="btn secondary" onClick={() => edit({ type: entry.invoice_items ? 'purchase' : 'entry', original: entry })}><Pencil size={16} />{t('تعديل', 'Edit')}</button>
+    {entry.receipt_path && <button className="icon-btn" aria-label={t('تنزيل المرفق', 'Download attachment')} onClick={() => onReceipt(entry.receipt_path!)}><Download size={16} /></button>}
+    {entry.kind === 'purchase'
+      ? <button className="btn secondary" onClick={() => edit({ type: 'invoice-payment', original: entry })}>{t('تصحيح خصم العهدة', 'Correct custody deduction')}</button>
+      : <button className="btn secondary" onClick={() => edit({ type: 'custody-exclusion', original: entry, excluded: true })}>{t('استبعاد من العهدة', 'Exclude from custody')}</button>}
+  </div>;
   return <>
     <div className="actions custody-actions">
       <button className="btn secondary" onClick={() => edit({ type: 'transfer' })}><ArrowLeftRight size={17} />{t('تحويل بين الكاش والبنك', 'Transfer between cash and bank')}</button>
@@ -59,12 +72,12 @@ export function Custody({ data, lang, edit, onReceipt }: {
         <div className="metric-top"><span>{metric.label}</span><Wallet size={18} /></div>
         <div className="metric-value"><MoneyAmount amount={metric.amount} lang={lang} /></div>
       </article>)}</div>
-      <section className="panel custody-balances">
-        <div><span>{t('الكاش', 'Cash')}</span><strong><MoneyAmount amount={period.cash} lang={lang} /></strong></div>
-        <div><span>{t('البنك والبطاقة', 'Bank and card')}</span><strong><MoneyAmount amount={period.bank} lang={lang} /></strong></div>
+      <section className="custody-balances" aria-label={t('عرض حركات الحساب', 'View account movements')}>
+        {(['cash', 'bank'] as const).map(key => <button type="button" className="panel custody-account" key={key} aria-pressed={account === key} aria-controls="custody-movements"
+          onClick={() => chooseAccount(account === key ? 'all' : key)}><span>{accountLabels[key]}</span><strong><MoneyAmount amount={period[key]} lang={lang} /></strong></button>)}
       </section>
-      <section className="panel">
-        <div className="filters">
+      <section className="panel" id="custody-movements">
+        <div className="filters custody-movement-filters">
           <Field title={t('الحركات', 'Movements')}><select value={filter} onChange={event => setFilter(event.target.value as typeof filter)}>
             <option value="all">{t('كل الحركات', 'All movements')}</option>
             <option value="funding">{t('المستلم من المالك', 'Received from owner')}</option>
@@ -72,6 +85,7 @@ export function Custody({ data, lang, edit, onReceipt }: {
             <option value="transfer">{t('التحويلات الداخلية', 'Internal transfers')}</option>
             <option value="excluded">{t('المستبعد من العهدة', 'Excluded from custody')}</option>
           </select></Field>
+          {account !== 'all' && <button className="btn secondary" onClick={() => chooseAccount('all')}>{t('كل الحسابات', 'All accounts')}</button>}
         </div>
         {filter === 'excluded' ? <>
           {!excludedEntries.length && <Empty>{t('لا توجد حركات مستبعدة.', 'No excluded movements.')}</Empty>}
@@ -85,35 +99,35 @@ export function Custody({ data, lang, edit, onReceipt }: {
           </article>)}
         </> : <>
         {!rows.length && <Empty>{t('لا توجد حركات في هذه الفترة.', 'No movements in this period.')}</Empty>}
-        <div className="custody-list">{rows.map(row => <article key={row.id} className="custody-row">
+        <div className="custody-list">{rows.map(row => {
+          const effect = account === 'all' ? (row.amount || row.cash) : row[account];
+          const balance = account === 'cash' ? row.cashBalance : account === 'bank' ? row.bankBalance : row.balance;
+          return <article key={row.id} className="custody-row">
           {row.entry ? <div className="custody-transfer">
             <div><strong>{row.entry.invoice_number ? t('فاتورة ', 'Invoice ') + row.entry.invoice_number : row.entry.description}</strong>
-              <small><bdi>{row.date}</bdi> · {row.entry.party} · {t(...kindLabels[row.entry.kind])} · {cashAccount(row.entry.method) === 'cash' ? t('كاش', 'Cash') : t('البنك والبطاقة', 'Bank and card')}</small>
+              <small><bdi>{row.date}</bdi> · {row.entry.party} · {row.parts ? t('حركة دين واحدة', 'Single debt movement') : t(...kindLabels[row.entry.kind])} · {accountLabels[cashAccount(row.entry.method)]}</small>
               {row.entry.notes && <p className="record-note">{row.entry.notes}</p>}
             </div>
-            <MoneyAmount amount={row.entry.paid} currency={row.entry.currency} lang={lang} />
-            <div className="actions">
-              <button className="btn secondary" onClick={() => edit({ type: row.entry.invoice_items ? 'purchase' : 'entry', original: row.entry })}><Pencil size={16} />{t('تعديل', 'Edit')}</button>
-              {row.entry.receipt_path && <button className="icon-btn" aria-label={t('تنزيل المرفق', 'Download attachment')} onClick={() => onReceipt(row.entry.receipt_path!)}><Download size={16} /></button>}
-              {row.entry.kind === 'purchase'
-                ? <button className="btn secondary" onClick={() => edit({ type: 'invoice-payment', original: row.entry })}>{t('تصحيح خصم العهدة', 'Correct custody deduction')}</button>
-                : <button className="btn secondary" onClick={() => edit({ type: 'custody-exclusion', original: row.entry, excluded: true })}>{t('استبعاد من العهدة', 'Exclude from custody')}</button>}
-            </div>
+            {row.entry.currency !== 'SAR' && <MoneyAmount amount={row.parts?.reduce((sum, part) => sum + part.paid, 0) ?? row.entry.paid} currency={row.entry.currency} lang={lang} />}
+            {row.parts ? <details className="custody-parts detail"><summary>{t('تفاصيل توزيع المبلغ', 'View payment breakdown')}</summary>
+              {row.parts.map(part => <div className="custody-part" key={part.id}><div className="split-line"><span>{t(...kindLabels[part.kind])}</span><MoneyAmount amount={part.paid} currency={part.currency} lang={lang} /></div>{entryActions(part)}</div>)}
+            </details> : entryActions(row.entry)}
           </div> :
             <div className="custody-transfer">
               <div><strong>{row.transfer.from_account === 'cash' ? t('من الكاش إلى البنك', 'Cash to bank') : t('من البنك إلى الكاش', 'Bank to cash')}</strong>
                 <small><bdi>{row.date}</bdi></small>
                 {row.transfer.notes && <p className="record-note">{row.transfer.notes}</p>}
               </div>
-              <MoneyAmount amount={row.transfer.amount} currency={row.transfer.currency} lang={lang} />
+              {row.transfer.currency !== 'SAR' && <MoneyAmount amount={row.transfer.amount} currency={row.transfer.currency} lang={lang} />}
               <button className="btn secondary" onClick={() => edit({ type: 'transfer', original: row.transfer })}><Pencil size={16} />{t('تعديل', 'Edit')}</button>
             </div>}
           <div className="custody-row-balance">
-            <span>{row.entry ? (row.amount > 0 ? t('المستلم', 'Received') : t('المدفوع', 'Paid')) : t('التحويل', 'Transfer')}</span>
-            <MoneyAmount amount={Math.abs(row.amount || row.cash)} lang={lang} />
-            <span>{t('المتبقي بعد الحركة', 'Balance after movement')}</span><strong><MoneyAmount amount={row.balance} lang={lang} /></strong>
+            <div><span>{row.transfer && account === 'all' ? t('التحويل', 'Transfer') : effect > 0 ? t('وارد', 'In') : t('صادر', 'Out')}</span>
+              <strong><MoneyAmount amount={Math.abs(effect)} lang={lang} /></strong></div>
+            <div><span>{account === 'bank' ? t('رصيد البنك والبطاقة بعد الحركة', 'Bank and card balance after movement') : account === 'cash' ? t('رصيد الكاش بعد الحركة', 'Cash balance after movement') : t('المتبقي بعد الحركة', 'Balance after movement')}</span>
+              <strong><MoneyAmount amount={balance} lang={lang} /></strong></div>
           </div>
-        </article>)}</div></>}
+        </article>;})}</div></>}
       </section>
     </>}
   </>;

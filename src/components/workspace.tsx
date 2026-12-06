@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { Calculator, ChartNoAxesCombined, CircleDollarSign, ClipboardList, Globe2, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, RefreshCw, Ship, ShoppingBag, Wallet, X } from 'lucide-react';
 import { activeEntries, emptyData, type Container, type Dataset, type Lang } from '@/lib/domain';
@@ -54,12 +54,32 @@ export default function Workspace() {
   const [debtAccountId, setDebtAccountId] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [menu, setMenu] = useState(false);
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  const menuClose = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [updating, setUpdating] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
   const t = translate(lang);
+
+  function closeMenu() {
+    setMenu(false);
+    requestAnimationFrame(() => menuToggle.current?.focus());
+  }
+
+  useEffect(() => {
+    if (!menu) return;
+    menuClose.current?.focus();
+    const viewport = window.matchMedia('(max-width: 900px)');
+    const onResize = () => { if (!viewport.matches) setMenu(false); };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); closeMenu(); }
+    };
+    viewport.addEventListener('change', onResize);
+    window.addEventListener('keydown', onEscape);
+    return () => { viewport.removeEventListener('change', onResize); window.removeEventListener('keydown', onEscape); };
+  }, [menu]);
 
   useEffect(() => {
     try {
@@ -214,9 +234,9 @@ export default function Workspace() {
   }
 
   return <div className="workspace">
-    {menu && <button className="sidebar-overlay no-print" aria-label={t('إغلاق القائمة', 'Close navigation')} onClick={() => setMenu(false)} />}
+    {menu && <div className="sidebar-overlay no-print" aria-hidden="true" onClick={closeMenu} />}
     <aside id="workspace-sidebar" className={'sidebar no-print' + (menu ? ' sidebar-open' : '')}>
-      <Brand />
+      <div className="sidebar-head"><Brand />{menu && <button ref={menuClose} className="icon-btn sidebar-close" aria-label={t('إغلاق القائمة', 'Close navigation')} onClick={closeMenu}><X size={20} /></button>}</div>
       <nav aria-label={t('القائمة الرئيسية', 'Main navigation')}>{navigation.map(({ id, labels, icon: Icon }) => <button key={id} className={id === section ? 'nav-active' : ''} aria-current={id === section ? 'page' : undefined} onClick={() => navigate(id)}>
         <Icon size={18} strokeWidth={1.8} /><span>{t(labels[0], labels[1])}</span>
       </button>)}</nav>
@@ -224,9 +244,9 @@ export default function Workspace() {
         <button className="btn sidebar-exit" disabled={busy} onClick={exitWorkspace}><LogOut size={17} />{t('تسجيل الخروج', 'Sign out')}</button>
       </div>
     </aside>
-    <div className="app-content">
+    <div className="app-content" inert={menu}>
       <header className="topbar no-print">
-        <button className="icon-btn mobile-menu" onClick={() => setMenu(!menu)} aria-label={t('القائمة الرئيسية', 'Main menu')} aria-controls="workspace-sidebar" aria-expanded={menu}>{menu ? <X size={20} /> : <Menu size={20} />}</button>
+        <button ref={menuToggle} className="icon-btn mobile-menu" onClick={() => setMenu(true)} aria-label={t('القائمة الرئيسية', 'Main menu')} aria-controls="workspace-sidebar" aria-expanded={menu}><Menu size={20} /></button>
         <div className="actions">{ready && <button className="icon-btn" onClick={() => setRefresh(n => n + 1)} aria-label={t('تحديث البيانات', 'Refresh data')}><RefreshCw size={16} /></button>}{languageButton}</div>
       </header>
       <main className="main-content">

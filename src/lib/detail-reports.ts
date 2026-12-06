@@ -78,7 +78,7 @@ export function custodyReport(data: Dataset, from: string, to: string, lang: Lan
       textColumn(t('الحساب', 'Account'), 20), amountColumn(t('وارد SAR', 'Received SAR')), amountColumn(t('وارد GBP', 'Received GBP')),
       amountColumn(t('صادر SAR', 'Paid SAR')), amountColumn(t('صادر GBP', 'Paid GBP')), amountColumn(t('تحويل داخلي SAR', 'Internal transfer SAR')),
       amountColumn(t('الرصيد SAR', 'Balance SAR')), amountColumn(t('الرصيد GBP', 'Balance GBP')), textColumn(t('ملاحظات', 'Notes'), 36),
-    ], rows: period.rows.map(row => [row.date, row.entry ? t(...kindLabels[row.entry.kind]) : t('تحويل داخلي', 'Internal transfer'),
+    ], rows: period.rows.map(row => [row.date, row.parts ? t('حركة دين واحدة', 'Single debt movement') : row.entry ? t(...kindLabels[row.entry.kind]) : t('تحويل داخلي', 'Internal transfer'),
       row.entry?.party ?? '', row.entry?.description ?? '', row.entry ? account(cashAccount(row.entry.method)) : `${account(row.transfer.from_account)} → ${account(row.transfer.from_account === 'cash' ? 'bank' : 'cash')}`,
       money(Math.max(row.amount, 0)), gbp(Math.max(row.amount, 0)), money(Math.max(-row.amount, 0)), gbp(Math.max(-row.amount, 0)),
       row.transfer ? money(Math.abs(row.cash)) : 0, money(row.balance), gbp(row.balance), row.entry?.notes ?? row.transfer?.notes ?? '']),

@@ -148,7 +148,7 @@ export function Reports({ data, lang }: { data: Dataset; lang: Lang }) {
     {error && <p className="error-box no-print" role="alert">{error}</p>}
     <div className="report-title"><h2>{title}</h2><p>{range} · {report.rows.length} {t('سجل', 'records')}</p></div>
     <div className="table-scroll" tabIndex={0} aria-label={title}><table className="report-table"><thead><tr>{report.headers.slice(0, report.visibleColumns).map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
-      {report.rows.map((row, index) => <tr key={index}>{row.slice(0, report.visibleColumns).map((cell, column) => <td key={column}>
+      {report.rows.map((row, index) => <tr key={index}>{row.slice(0, report.visibleColumns).map((cell, column) => <td key={column} data-label={report.headers[column]}>
         {typeof cell === 'number' ? <>
           <bdi>{new Intl.NumberFormat(lang === 'ar' ? 'ar-SA' : 'en-GB', { maximumFractionDigits: column === 8 && kind === 'ledger' ? 6 : column === 4 && kind === 'prices' ? 3 : 2 }).format(cell)}</bdi>
           {isSar(row, column) && <PoundEquivalent amount={minor(cell)} lang={lang} />}

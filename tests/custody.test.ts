@@ -43,6 +43,23 @@ test('cash-to-bank transfers affect account balances without creating an expense
   assert.equal(custodyPeriod(custodyLedger([entry('1', 100_000)], [{ ...transfer, voided_at: '2026-11-24' }])).cash, 100_000);
 });
 
+test('a split debt payment appears once in custody and leaves running bank and cash balances intact', () => {
+  const date = '2026-12-02';
+  const movement = {date, created_at: 'same-write', debt_movement_id: 'movement', party: 'Lender'};
+  const entries = [entry('cash', 5_000_000), entry('bank', 6_500_000, {method: 'bank'}),
+    entry('payment', 4_000_000, {...movement, kind: 'repay', settles_id: 'loan'}),
+    entry('extra', 500_000, {...movement, kind: 'lend'})];
+  const rows = custodyLedger(entries);
+  assert.equal(rows.length, 3);
+  const payment = rows.at(-1)!;
+  assert.equal(payment.amount, -4_500_000);
+  assert.equal(payment.parts?.length, 2);
+  assert.equal(payment.cashBalance, 500_000);
+  assert.equal(payment.bankBalance, 6_500_000);
+  assert.equal(custodyPeriod(rows, date).outgoing, 4_500_000);
+  assert.equal(custodyLedger([...entries.slice(0, -1), {...entries.at(-1)!, method: 'bank'}]).length, 4);
+});
+
 test('optional notes accept existing records and enforce the length limit', () => {
   assert.equal(entrySchema.parse(template).notes, undefined);
   assert.equal(entrySchema.parse({ ...template, notes: '  فاتورة تخص الشحنة الثانية\nملاحظة إضافية  ' }).notes,

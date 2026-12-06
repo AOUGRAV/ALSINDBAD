@@ -9,7 +9,7 @@ export function PoundEquivalent({ amount, lang }: { amount: number | null; lang:
 export function MoneyAmount({ amount, currency = 'SAR', lang }: { amount: number | null; currency?: Currency; lang: Lang }) {
   if (amount === null) return <bdi>—</bdi>;
   return <span className="money-amount">
-    <bdi>{money(amount, currency, lang)}</bdi>
+    <bdi>{money(amount, currency, lang).replaceAll(' ', '\u00a0')}</bdi>
     {currency === 'SAR' && <PoundEquivalent amount={amount} lang={lang} />}
   </span>;
 }
