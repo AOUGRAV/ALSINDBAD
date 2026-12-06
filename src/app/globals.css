@@ -403,16 +403,16 @@ body:has(.editor[open]) { overflow: hidden; }
   .cargo-viewport:not(.cargo-zoomed) .cargo-tag:not(.cargo-tag-active) { display: none; }
   .cargo-viewport:not(.cargo-zoomed) .cargo-tag-active .cargo-tag-label { transform: scale(2); }
 }
-@media screen and (max-width: 760px) {
+@media screen and (max-width: 900px) {
   .report-table, .report-table tbody { display: block; min-width: 0; }
   .report-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-  .report-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 12px; border-top: 1px solid var(--border); }
+  .report-table tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); gap: 8px 12px; padding: 12px; border-top: 1px solid var(--border); }
   .report-table tr:nth-child(even) { background: #faf9f6; }
   .report-table td { min-width: 0; padding: 0; border: 0; }
   .report-table td[data-label]::before { display: block; content: attr(data-label); color: var(--muted); font-size: 11px; font-weight: 650; }
   .report-panel .filters .field { flex: 1 1 145px; }
 }
-@media screen and (max-width: 640px) {
+@media screen and (max-width: 760px) {
   .entries-table, .entries-table tbody { display: block; min-width: 0; }
   .entries-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .entries-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--border); padding: 12px; }
