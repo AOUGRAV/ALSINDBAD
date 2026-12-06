@@ -5,6 +5,7 @@ import { Download, Printer } from 'lucide-react';
 import { activeEntries, baseAmount, cashAmount, debtBalance, debtPrincipal, debtSide, kindLabels, kinds, minor, today, type Dataset, type Lang } from '@/lib/domain';
 import { invoiceLineTotal, invoiceTotals, invoiceVatPercent } from '@/lib/purchases';
 import { containerCost } from '@/lib/manifest';
+import { downloadBlob } from '@/lib/download-report';
 import { errorMessage, translate } from './forms';
 import { PoundEquivalent } from './money-amount';
 
@@ -17,9 +18,9 @@ export const reportKinds: Record<ReportKind, [string, string]> = {
   containers: ['تكلفة الحاويات', 'Container costs'],
 };
 
-async function downloadExcel(report: Report, title: string, range: string, lang: Lang) {
-  const { Workbook } = await import('exceljs');
-  const book = new Workbook();
+async function downloadExcel(report: Report, kind: ReportKind, title: string, range: string, lang: Lang) {
+  const { default: ExcelJS } = await import('exceljs');
+  const book = new ExcelJS.Workbook();
   book.creator = 'ALSINDBAD';
   const sheet = book.addWorksheet('ALSINDBAD', { views: [{ state: 'frozen', ySplit: 4, rightToLeft: lang === 'ar' }] });
   sheet.mergeCells(1, 1, 1, report.headers.length);
@@ -44,11 +45,8 @@ async function downloadExcel(report: Report, title: string, range: string, lang:
   }
   sheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: report.headers.length } };
   const bytes = await book.xlsx.writeBuffer();
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  link.download = 'ALSINDBAD-' + today() + '.xlsx';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  const blob = new Blob([new Uint8Array(bytes)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  downloadBlob(blob, `ALSINDBAD-${kind}-${today()}.xlsx`);
 }
 
 export function Reports({ data, lang }: { data: Dataset; lang: Lang }) {
@@ -128,7 +126,7 @@ export function Reports({ data, lang }: { data: Dataset; lang: Lang }) {
   async function exportFile() {
     setBusy(true);
     setError('');
-    try { await downloadExcel(report, title, range, lang); }
+    try { await downloadExcel(report, kind, title, range, lang); }
     catch (problem) { setError(errorMessage(problem)); }
     finally { setBusy(false); }
   }

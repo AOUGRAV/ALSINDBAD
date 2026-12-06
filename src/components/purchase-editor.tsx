@@ -68,9 +68,12 @@ export function PurchaseEditorDialog({ editor, data, lang, close, save }: {
     setProgress(0);
     setReading(true);
     try {
-      const { scanInvoice } = await import('@/lib/scan-invoice');
+      const { scanInvoice, maxScannedPdfPages } = await import('@/lib/scan-invoice');
       const result = await scanInvoice(attachment, value => setProgress(previous => Math.max(previous, value)), true);
-      if (Object.values(result.fields).some(Boolean) || result.items.length) {
+      if (!result.pagesRead) {
+        setScanStatus(t(`القراءة التلقائية تدعم حتى ${maxScannedPdfPages} صفحة. أدخل البيانات يدويًا.`,
+          `Automatic reading supports up to ${maxScannedPdfPages} pages. Enter the details manually.`));
+      } else if (Object.values(result.fields).some(Boolean) || result.items.length || result.itemLimitReached) {
         setScan(result);
         fillInvoice(result);
       } else setScanStatus(t('تعذّرت قراءة بيانات الفاتورة. أدخلها يدويًا.', 'Could not read the invoice details. Enter them manually.'));
@@ -83,7 +86,7 @@ export function PurchaseEditorDialog({ editor, data, lang, close, save }: {
     const { fields, items: scannedItems } = result;
     if (fields.number && !invoiceNumber) setInvoiceNumber(fields.number);
     if (fields.supplier && !party) setParty(fields.supplier);
-    if (!original && !dateEdited) setDate(fields.date ?? '');
+    if (fields.date && !original && !dateEdited) setDate(fields.date);
     if (fields.currency && !original && !currencyEdited) setCurrency(fields.currency);
     if (scannedItems.length && canImportItems) {
       setItems(scannedItems.map(item => ({
@@ -150,9 +153,13 @@ export function PurchaseEditorDialog({ editor, data, lang, close, save }: {
             {scan.fields.total && <p>{t('إجمالي المرفق', 'Attachment total')} {scan.fields.currency
                 ? <MoneyAmount amount={minor(scan.fields.total)} currency={scan.fields.currency} lang={lang} />
                 : <bdi>{scan.fields.total}</bdi>}</p>}
-            {scan.pagesRead < scan.pageCount && <p>{t('تمت قراءة بعض الصفحات فقط.', 'Only some pages were read.')}</p>}
+            {scan.itemLimitReached && <p role="alert">{t(`عدد الأصناف يتجاوز الحد المتاح للفاتورة (${maxInvoiceItems}).`,
+              `The product count exceeds the invoice limit (${maxInvoiceItems}).`)}</p>}
+            {scan.fields.total && totals && (!scan.fields.currency || scan.fields.currency === currency) && minor(scan.fields.total) !== totals.total &&
+              <p role="alert">{t('إجمالي الأصناف يختلف عن المبلغ المقروء. تحقق من الأصناف والكميات والأسعار والضريبة.',
+                'The calculated total differs from the scanned amount. Check the products, quantities, prices and VAT.')}</p>}
             {!scan.fields.date && !dateEdited && !original && <p>{t('تحقق من تاريخ الفاتورة.', 'Check the invoice date.')}</p>}
-            <p>{scan.items.length ? t('عدد الأصناف المقروءة ', 'Products read ') + scan.items.length : t('أدخل الأصناف يدويًا.', 'Enter the products manually.')}</p>
+            {!scan.itemLimitReached && <p>{scan.items.length ? t('عدد الأصناف المقروءة ', 'Products read ') + scan.items.length : t('أدخل الأصناف يدويًا.', 'Enter the products manually.')}</p>}
           </div>}
           {scanStatus && <p role="status">{scanStatus}</p>}
         </div>

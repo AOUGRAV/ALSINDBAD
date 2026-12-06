@@ -85,8 +85,13 @@ export function EditorDialog({ editor, data, lang, close, save, onReceipt, openP
     setReading(true);
     setProgress(0);
     try {
-      const { scanInvoice } = await import('@/lib/scan-invoice');
+      const { scanInvoice, maxScannedPdfPages } = await import('@/lib/scan-invoice');
       const result = await scanInvoice(file, setProgress);
+      if (!result.pagesRead) {
+        setScanMessage(t(`القراءة التلقائية تدعم حتى ${maxScannedPdfPages} صفحة. أدخل البيانات يدويًا.`,
+          `Automatic reading supports up to ${maxScannedPdfPages} pages. Enter the details manually.`));
+        return;
+      }
       setScan(result);
       if (!Object.values(result.fields).some(Boolean)) setScanMessage(t('تعذّر تحديد الحقول. راجع النص أو أكمل بيانات الفاتورة يدويًا.', 'No fields could be identified. Review the text or enter the invoice details manually.'));
     } catch {

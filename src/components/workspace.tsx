@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { Calculator, ChartNoAxesCombined, CircleDollarSign, ClipboardList, Globe2, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, RefreshCw, Ship, ShoppingBag, Wallet, X } from 'lucide-react';
 import { activeEntries, emptyData, type Container, type Dataset, type Lang } from '@/lib/domain';
 import { debtAccounts, debtAccountKey } from '@/lib/debt-accounts';
-import { advanceContainer, configured, downloadReceipt, loadData, reviseEntry, saveAccountNote, saveCashTransfer, saveContainerManifest, saveDebtMovement, saveEntry, saveLoad, setCustodyExclusion, supabase, uploadReceipt } from '@/lib/storage';
+import { advanceContainer, configured, downloadReceipt, loadData, reviseEntry, saveAccountNote, saveCashTransfer, saveContainerManifest, saveDebtMovement, saveEntry, saveLoad, setCustodyExclusion, supabase, uploadReceipt, WorkspaceAccessError } from '@/lib/storage';
 import { EditorDialog, errorMessage, translate, type Editor, type RecordChange } from './forms';
 import { DebtEditorDialog } from './debt-editor';
 import { DebtAccounts } from './debt-accounts';
@@ -59,6 +59,7 @@ export default function Workspace() {
   const [busy, setBusy] = useState(false);
   const [updating, setUpdating] = useState('');
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState<'access' | 'refresh' | null>(null);
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
   const t = translate(lang);
@@ -106,10 +107,19 @@ export default function Workspace() {
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    setError('');
+    setLoadError(null);
     loadData().then(result => {
       if (active) { setData(result); setLoadedFor(userId); setManifestRefreshing(false); }
-    }).catch(problem => { if (active) { setLoadedFor(null); setError(errorMessage(problem)); setManifestRefreshing(false); } });
+    }).catch(problem => {
+      if (!active) return;
+      if (problem instanceof WorkspaceAccessError) {
+        setLoadedFor(null);
+        setData(emptyData());
+        setEditor(null);
+        setLoadError('access');
+      } else setLoadError('refresh');
+      setManifestRefreshing(false);
+    });
     return () => { active = false; };
   }, [userId, refresh]);
   useEffect(() => {
@@ -253,8 +263,13 @@ export default function Workspace() {
         <div className="page-heading no-print"><h1>{t(current.labels[0], current.labels[1])}</h1>
           {ready && section !== 'reports' && section !== 'pricing' && <button className="btn primary" onClick={openEditor}><Plus size={19} />{action}</button>}
         </div>
-        {error && <div className="error-box no-print" role="alert">{error}{!ready && <button className="btn secondary" onClick={() => setRefresh(n => n + 1)}>{t('إعادة المحاولة', 'Retry')}</button>}</div>}
-        {!ready && !error && <p role="status" className="panel empty">{t('جارٍ تحميل السجلات…', 'Loading records…')}</p>}
+        {error && <div className="error-box no-print" role="alert">{error}</div>}
+        {loadError && <div className="error-box no-print" role="alert">
+          {loadError === 'access' ? t('الحساب غير مصرّح له بدخول مساحة العمل.', 'Account is not authorized to access this workspace.')
+            : t('تعذّر جلب أحدث السجلات. حاول مرة أخرى.', 'Could not fetch the latest records. Try again.')}
+          <button className="btn secondary" onClick={() => setRefresh(n => n + 1)}>{t('إعادة المحاولة', 'Retry')}</button>
+        </div>}
+        {!ready && !loadError && !error && <p role="status" className="panel empty">{t('جارٍ تحميل السجلات…', 'Loading records…')}</p>}
         {ready && <>
           {section === 'overview' && <Dashboard data={data} entries={currentEntries} lang={lang} navigate={navigate} onReceipt={receipt} edit={setEditor} />}
           {section === 'custody' && <Custody data={data} lang={lang} edit={setEditor} onReceipt={receipt} />}

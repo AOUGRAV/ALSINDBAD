@@ -23,13 +23,13 @@ export function SignIn({ lang, ready, configured, busy, error, submit, switchLan
       <h1 id="sign-in-title">{!ready ? t('جارٍ التحميل…', 'Loading…') : configured ? t('تسجيل الدخول', 'Sign in') : t('مساحة عمل خاصة', 'Private workspace')}</h1>
       {ready && (configured ? <form className="login-form" onSubmit={submit} aria-label={t('تسجيل الدخول', 'Sign in')}>
         <label className="field"><span>{t('البريد الإلكتروني', 'Email address')}</span><input type="email" dir="ltr" name="email" autoComplete="username" placeholder="name@example.com" required /></label>
-        <label className="field"><span>{t('كلمة المرور', 'Password')}</span><span className="login-password">
-          <input type={showPassword ? 'text' : 'password'} name="password" autoComplete="current-password" placeholder="••••••••" required />
+        <div className="field"><label htmlFor="login-password">{t('كلمة المرور', 'Password')}</label><span className="login-password">
+          <input id="login-password" type={showPassword ? 'text' : 'password'} name="password" autoComplete="current-password" placeholder="••••••••" required />
           <button className="login-password-toggle" type="button" aria-label={showPassword ? t('إخفاء كلمة المرور', 'Hide password') : t('إظهار كلمة المرور', 'Show password')}
             aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>
             {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
           </button>
-        </span></label>
+        </span></div>
         <button className="btn primary login-submit" type="submit" disabled={busy}><span>{busy ? t('جارٍ الدخول…', 'Signing in…') : t('دخول', 'Sign in')}</span><ArrowLeft size={17} aria-hidden="true" /></button>
       </form> : <p>{t('مساحة العمل بانتظار تفعيل تسجيل الدخول.', 'Sign-in setup is required to open this workspace.')}</p>)}
       {error && <p className="error-box" role="alert">{error}</p>}

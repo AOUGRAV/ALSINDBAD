@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { type AccountNote, type CashTransfer, type Dataset, type Entry, type Container, type ContainerDraft, type ContainerExpenses, type InvoiceLoadDraft, type LoadDraft } from './domain';
 import { receiptExtension } from './receipt';
 import { type DebtMovement, type MovementAllocation } from './debt-accounts';
+import { downloadBlob } from './download-report';
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 let client: SupabaseClient | null = null;
@@ -16,10 +17,15 @@ export function supabase() {
   if (!url || !key) throw new Error('Supabase is not configured');
   return client ??= createClient(url, key);
 }
+export class WorkspaceAccessError extends Error {
+  constructor() {
+    super('الحساب غير مصرّح له بدخول مساحة العمل / Account is not authorized');
+  }
+}
 export async function loadData(): Promise<Dataset> {
-  const { data, error } = await supabase().rpc('workspace_snapshot');
+  const { data, error, status } = await supabase().rpc('workspace_snapshot');
+  if (status === 401 || status === 403 || (!error && !data)) throw new WorkspaceAccessError();
   if (error) throw error;
-  if (!data) throw new Error('الحساب غير مصرّح له بدخول مساحة العمل / Account is not authorized');
   const snapshot = data as Dataset;
   return { ...snapshot, cash_transfers: snapshot.cash_transfers ?? [], account_notes: snapshot.account_notes ?? [], entries: snapshot.entries.map(readEntry),
     history: snapshot.history.map(item => ({ ...item, previous: readEntry(item.previous) })) };
@@ -78,9 +84,5 @@ export async function uploadReceipt(file: File, entryId: string) {
 export async function downloadReceipt(path: string) {
   const { data, error } = await supabase().storage.from('receipts').download(path);
   if (error) throw error;
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(data);
-  link.download = 'ALSINDBAD-' + path.split('/').at(-1);
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  downloadBlob(data, 'ALSINDBAD-' + path.split('/').at(-1));
 }

@@ -4,6 +4,7 @@ import { receiptExtension } from './receipt';
 import { ocrWords, readScannedTable } from './scanned-table';
 
 type InvoiceWorker = Awaited<ReturnType<typeof import('tesseract.js').createWorker>>;
+export const maxScannedPdfPages = 20;
 
 function cropCanvas(image: HTMLCanvasElement, x: number, y: number, width: number, height: number, scale = 1) {
   const canvas = document.createElement('canvas');
@@ -60,6 +61,16 @@ export async function scanInvoice(file: File, onProgress: (progress: number) => 
   let qr: InvoiceSuggestion = {};
   let scannedTotal: string | undefined;
   let scannedSupplier: string | null | undefined;
+  let pageCount = 1;
+  let pageIndex = 1;
+  let lastProgress = 0;
+  function reportPageProgress(progress: number) {
+    const overall = Math.min(99, Math.floor(((pageIndex - 1) * 100 + progress) / pageCount));
+    if (overall <= lastProgress) return;
+    lastProgress = overall;
+    onProgress(overall);
+  }
+
   const recognize = async (image: HTMLCanvasElement, firstPage: boolean, lastPage: boolean) => {
     if (!qr.total) {
       const { default: jsQR } = await import('jsqr');
@@ -67,7 +78,7 @@ export async function scanInvoice(file: File, onProgress: (progress: number) => 
       const code = pixels && jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: 'attemptBoth' });
       if (code) qr = readSaudiInvoiceQr(code.data);
     }
-    worker ??= await startWorker(onProgress);
+    worker ??= await startWorker(reportPageProgress);
     const { PSM } = await import('tesseract.js');
     await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK, preserve_interword_spaces: '1' });
     const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
@@ -170,8 +181,6 @@ export async function scanInvoice(file: File, onProgress: (progress: number) => 
 
   const pageTexts: string[] = [];
   const pageItems: InvoiceItem[] = [];
-  let pagesRead = 1;
-  let pageCount = 1;
   try {
     if (extension === 'pdf') {
       const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
@@ -183,10 +192,11 @@ export async function scanInvoice(file: File, onProgress: (progress: number) => 
       try {
         const pdf = await documentTask.promise;
         pageCount = pdf.numPages;
-        // Totals usually appear on the last page. Read it along with the header and the next page.
-        const indices = [...new Set([1, Math.min(2, pageCount), pageCount])];
-        pagesRead = indices.length;
-        for (const index of indices) {
+        if (pageCount > maxScannedPdfPages) {
+          return { fields: {}, items: [], text: '', pagesRead: 0, pageCount, itemLimitReached: false };
+        }
+        for (let index = 1; index <= pageCount; index++) {
+          pageIndex = index;
           const page = await pdf.getPage(index);
           try {
             const content = await page.getTextContent();
@@ -208,6 +218,7 @@ export async function scanInvoice(file: File, onProgress: (progress: number) => 
             }
             pageTexts.push(lines);
             pageItems.push(...items);
+            reportPageProgress(100);
           } finally { page.cleanup(); }
         }
       } finally { await documentTask.destroy(); }
@@ -238,12 +249,12 @@ export async function scanInvoice(file: File, onProgress: (progress: number) => 
     const fields = { ...extractInvoiceFields(readable), ...qr };
     if (!qr.supplier && scannedSupplier !== undefined) fields.supplier = scannedSupplier ?? undefined;
     fields.total ??= scannedTotal;
-    const items = pageItems.slice(0, maxInvoiceItems);
+    const itemLimitReached = pageItems.length > maxInvoiceItems;
     onProgress(100);
     return {
       fields,
-      items,
-      text: readable.slice(0, 8000), pagesRead, pageCount,
+      items: itemLimitReached ? [] : pageItems,
+      text: readable.slice(0, 8000), pagesRead: pageCount, pageCount, itemLimitReached,
     };
   } finally { await worker?.terminate(); }
 }
