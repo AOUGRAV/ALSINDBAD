@@ -51,7 +51,10 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const identity = useRef<Pick<Entry, 'id' | 'created_at'> | null>(null);
   const principal = minor(amount);
-  const choices = movement && !opening && !separate ? settlementChoices(data.entries, party, direction, '9999-12-31') : [];
+  const canChooseDebt = movement && !opening && !separate;
+  const payableChoices = canChooseDebt ? settlementChoices(data.entries, party, 'give', '9999-12-31') : [];
+  const receivableChoices = canChooseDebt ? settlementChoices(data.entries, party, 'take', '9999-12-31') : [];
+  const choices = [...payableChoices, ...receivableChoices];
   const selected = choices.find(({ entry }) => entry.id === targetId);
   const plan = movement && !targetId && party.trim() && date && principal > 0
     ? planDebtMovement(data.entries, { party, date, amount: principal, currency, scope, direction, separate, opening }) : null;
@@ -113,6 +116,7 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
     setTargetId(id);
     const target = choices.find(({ entry }) => entry.id === id)?.entry;
     if (target) {
+      setDirection(debtSide(target) === 'payable' ? 'give' : 'take');
       setScope(target.scope);
       if (currency !== target.currency) changeCurrency(target.currency);
       if (target.currency !== 'SAR') {
@@ -226,12 +230,15 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
               {movement && <datalist id="debt-people">{debtAccounts(data.entries).map(account => <option key={account.key} value={account.name} />)}</datalist>}
             </Field>}
           </>}
-          {choices.length > 0 && <Field title={direction === 'give'
-            ? t('أي دين علينا تريد سداده؟ (اختياري)', 'Which debt do you want to pay? (optional)')
-            : t('أي دين لنا تريد تحصيله؟ (اختياري)', 'Which debt are you collecting? (optional)')} wide>
+          {choices.length > 0 && <Field title={t('الدين المرتبط (اختياري)', 'Linked debt (optional)')} wide>
             <select value={targetId} onChange={event => selectDebt(event.target.value)}>
               <option value="">{t('توزيع تلقائي · الأقدم أولًا', 'Automatic allocation · oldest first')}</option>
-              {choices.map(({ entry, balance }) => <option key={entry.id} value={entry.id}>{debtChoiceLabel(entry, balance, lang)}</option>)}
+              {payableChoices.length > 0 && <optgroup label={t('ديون علينا · سداد', 'We owe · Pay')}>
+                {payableChoices.map(({ entry, balance }) => <option key={entry.id} value={entry.id}>{debtChoiceLabel(entry, balance, lang)}</option>)}
+              </optgroup>}
+              {receivableChoices.length > 0 && <optgroup label={t('ديون لنا · تحصيل', 'Owed to us · Collect')}>
+                {receivableChoices.map(({ entry, balance }) => <option key={entry.id} value={entry.id}>{debtChoiceLabel(entry, balance, lang)}</option>)}
+              </optgroup>}
             </select>
           </Field>}
           <Field title={debt ? t('مبلغ الدفعة', 'Payment amount') + ' (' + currency + ')' : t('المبلغ', 'Amount')} wide={Boolean(debt)}>
@@ -299,7 +306,9 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
       {error && <p className="error-box" role="alert">{error}</p>}
       <footer className="dialog-actions">
         <button className="btn secondary" type="button" onClick={close} disabled={busy}>{t('رجوع', 'Back')}</button>
-        <button className="btn primary" type="submit" disabled={busy}><Check size={17} />{busy ? t('جارٍ الحفظ…', 'Saving…') : movement ? t('حفظ الحركة', 'Save movement') : debt ? t('حفظ الدفعة', 'Save payment') : t('حفظ الدين', 'Save debt')}</button>
+        <button className="btn primary" type="submit" disabled={busy}><Check size={17} />{busy ? t('جارٍ الحفظ…', 'Saving…') : selected
+          ? (direction === 'give' ? t('حفظ السداد', 'Save repayment') : t('حفظ التحصيل', 'Save collection'))
+          : movement ? t('حفظ الحركة', 'Save movement') : debt ? t('حفظ الدفعة', 'Save payment') : t('حفظ الدين', 'Save debt')}</button>
       </footer>
     </form>
   </dialog>;
