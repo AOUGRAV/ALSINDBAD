@@ -47,15 +47,15 @@ export function Custody({ data, lang, edit, onReceipt }: {
     setFilter('all');
   }
   const entryActions = (entry: Entry) => <div className="actions custody-row-actions">
-    <button className="btn secondary" onClick={() => edit({ type: entry.invoice_items ? 'purchase' : 'entry', original: entry })}><Pencil size={16} />{t('تعديل', 'Edit')}</button>
+    <button className="btn secondary" data-write onClick={() => edit({ type: entry.invoice_items ? 'purchase' : 'entry', original: entry })}><Pencil size={16} />{t('تعديل', 'Edit')}</button>
     {entry.receipt_path && <button className="icon-btn" aria-label={t('تنزيل المرفق', 'Download attachment')} onClick={() => onReceipt(entry.receipt_path!)}><Download size={16} /></button>}
     {entry.kind === 'purchase'
-      ? <button className="btn secondary" onClick={() => edit({ type: 'invoice-payment', original: entry })}>{t('تصحيح خصم العهدة', 'Correct custody deduction')}</button>
-      : <button className="btn secondary" onClick={() => edit({ type: 'custody-exclusion', original: entry, excluded: true })}>{t('استبعاد من العهدة', 'Exclude from custody')}</button>}
+      ? <button className="btn secondary" data-write onClick={() => edit({ type: 'invoice-payment', original: entry })}>{t('تصحيح خصم العهدة', 'Correct custody deduction')}</button>
+      : <button className="btn secondary" data-write onClick={() => edit({ type: 'custody-exclusion', original: entry, excluded: true })}>{t('استبعاد من العهدة', 'Exclude from custody')}</button>}
   </div>;
   return <>
     <div className="actions custody-actions">
-      <button className="btn secondary" onClick={() => edit({ type: 'transfer' })}><ArrowLeftRight size={17} />{t('تحويل بين الكاش والبنك', 'Transfer between cash and bank')}</button>
+      <button className="btn secondary" data-write onClick={() => edit({ type: 'transfer' })}><ArrowLeftRight size={17} />{t('تحويل بين الكاش والبنك', 'Transfer between cash and bank')}</button>
       <button className="btn secondary" disabled={exporting || !validDates} onClick={exportExcel}><Download size={17} />{exporting ? t('جارٍ التصدير…', 'Exporting…') : t('تصدير Excel', 'Export Excel')}</button>
     </div>
     {exportError && <p className="error-box" role="alert">{exportError}</p>}
@@ -95,7 +95,7 @@ export function Custody({ data, lang, edit, onReceipt }: {
               {entry.notes && <p className="record-note">{entry.notes}</p>}
             </div>
             <MoneyAmount amount={entry.paid} currency={entry.currency} lang={lang} />
-            <button className="btn secondary" onClick={() => edit({ type: 'custody-exclusion', original: entry, excluded: false })}>{t('إعادة للعهدة', 'Include in custody')}</button>
+            <button className="btn secondary" data-write onClick={() => edit({ type: 'custody-exclusion', original: entry, excluded: false })}>{t('إعادة للعهدة', 'Include in custody')}</button>
           </article>)}
         </> : <>
         {!rows.length && <Empty>{t('لا توجد حركات في هذه الفترة.', 'No movements in this period.')}</Empty>}
@@ -119,7 +119,7 @@ export function Custody({ data, lang, edit, onReceipt }: {
                 {row.transfer.notes && <p className="record-note">{row.transfer.notes}</p>}
               </div>
               {row.transfer.currency !== 'SAR' && <MoneyAmount amount={row.transfer.amount} currency={row.transfer.currency} lang={lang} />}
-              <button className="btn secondary" onClick={() => edit({ type: 'transfer', original: row.transfer })}><Pencil size={16} />{t('تعديل', 'Edit')}</button>
+              <button className="btn secondary" data-write onClick={() => edit({ type: 'transfer', original: row.transfer })}><Pencil size={16} />{t('تعديل', 'Edit')}</button>
             </div>}
           <div className="custody-row-balance">
             <div><span>{row.transfer && account === 'all' ? t('التحويل', 'Transfer') : effect > 0 ? t('وارد', 'In') : t('صادر', 'Out')}</span>

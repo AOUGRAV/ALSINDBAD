@@ -34,10 +34,10 @@ function AccountActions({ row, account, lang, edit, onReceipt }: {
     : purchase ? { type: row.invoice_items ? 'purchase' : 'entry', original: row } : { type: 'debt', original: row };
   return <div className="actions account-row-actions">
     {row.receipt_path && <button className="icon-btn" aria-label={t('تنزيل المرفق', 'Download attachment')} onClick={() => onReceipt(row.receipt_path!)}><Download size={16} /></button>}
-    <button className="btn secondary" onClick={() => edit(target)}><Pencil size={15} />{t('تعديل', 'Edit')}</button>
-    {!purchase && <button className="btn secondary debt-delete" disabled={hasPayments}
+    <button className="btn secondary" data-write onClick={() => edit(target)}><Pencil size={15} />{t('تعديل', 'Edit')}</button>
+    {!purchase && <button className="btn secondary debt-delete" data-write disabled={hasPayments}
       onClick={() => edit({ type: 'void', original: row, debtItem: debt ? 'payment' : 'debt' })}><Trash2 size={15} />{t('حذف', 'Delete')}</button>}
-    {!purchase && hasPayments && <small>{t('احذف الدفعات أولًا.', 'Delete the payments first.')}</small>}
+    {!purchase && hasPayments && <small data-write>{t('احذف الدفعات أولًا.', 'Delete the payments first.')}</small>}
   </div>;
 }
 
@@ -70,9 +70,9 @@ function AccountNotes({ partyKey, note, lang, save }: {
   </form>;
 }
 
-export function DebtAccounts({ entries, notes = [], save, lang, selected, select, edit, onReceipt }: {
+export function DebtAccounts({ entries, notes = [], save, lang, selected, select, edit, onReceipt, readOnly }: {
   entries: Entry[]; lang: Lang; selected: string | null; select: (key: string | null) => void;
-  notes?: AccountNote[]; save: (change: RecordChange) => Promise<void>;
+  notes?: AccountNote[]; save: (change: RecordChange) => Promise<void>; readOnly?: boolean;
   edit: (editor: Editor) => void; onReceipt: (path: string) => void;
 }) {
   const t = translate(lang);
@@ -143,10 +143,11 @@ export function DebtAccounts({ entries, notes = [], save, lang, selected, select
     <button className="btn secondary" onClick={() => select(null)}><ArrowLeft className="shipment-back" size={15} />{t('كل الحسابات', 'All accounts')}</button>
     <h2>{account.name}</h2>
     <AccountBalance account={account} lang={lang} />
-    <AccountNotes key={account.key + '/' + (note?.revision ?? 0)} partyKey={account.key} note={note} lang={lang} save={save} />
+    {readOnly ? note?.notes && <p className="record-note">{note.notes}</p>
+      : <AccountNotes key={account.key + '/' + (note?.revision ?? 0)} partyKey={account.key} note={note} lang={lang} save={save} />}
     <div className="actions">
-      <button className="btn primary" onClick={() => movement('take')}><ArrowDownLeft size={16} />{t('أخذت منه', 'Received')}</button>
-      <button className="btn secondary" onClick={() => movement('give')}><ArrowUpRight size={16} />{t('أعطيته', 'Paid')}</button>
+      <button className="btn primary" data-write onClick={() => movement('take')}><ArrowDownLeft size={16} />{t('أخذت منه', 'Received')}</button>
+      <button className="btn secondary" data-write onClick={() => movement('give')}><ArrowUpRight size={16} />{t('أعطيته', 'Paid')}</button>
       <button className="btn secondary" disabled={exporting} onClick={() => downloadStatement(account.name, account.key)}>
         <Download size={16} />{exporting ? t('جارٍ تجهيز الكشف…', 'Preparing statement…') : t('كشف حساب PDF', 'Account statement PDF')}
       </button>
@@ -164,7 +165,7 @@ export function DebtAccounts({ entries, notes = [], save, lang, selected, select
           {first.notes && <p className="record-note">{first.notes}</p>}
           {linked && <p className="record-note">{t('مقابل دين', 'Applied to debt')} · <bdi>{linked.date}</bdi> · <MoneyAmount amount={debtPrincipal(linked)} currency={linked.currency} lang={lang} /></p>}
           {rows.every(row => row.custody_excluded) && <span className="tag">{t('مستبعدة من العهدة', 'Excluded from custody')}</span>}
-          {targets.length > 0 && <div className="actions"><button className="btn secondary" onClick={() => edit({ type: 'payment-target', rows })}>
+          {targets.length > 0 && <div className="actions" data-write><button className="btn secondary" onClick={() => edit({ type: 'payment-target', rows })}>
             {t('تعديل ربط الدفعة', 'Change payment allocation')}
           </button></div>}
           {rows.length === 1 ? <AccountActions row={first} account={account} lang={lang} edit={edit} onReceipt={onReceipt} /> :
@@ -180,7 +181,7 @@ export function DebtAccounts({ entries, notes = [], save, lang, selected, select
         <summary>{t('الديون المفتوحة', 'Open debts')}</summary>
         {account.open.map(({ entry, amount }) => <div className="split-line account-part" key={entry.id}>
           <span>{entry.description} · <bdi>{entry.date}</bdi> · <MoneyAmount amount={amount} currency={entry.currency} lang={lang} /></span>
-          <button className="btn secondary" onClick={() => edit({ type: 'settlement', debt: entry })}>
+          <button className="btn secondary" data-write onClick={() => edit({ type: 'settlement', debt: entry })}>
             {debtSide(entry) === 'payable' ? t('سداد هذا الدين', 'Pay this debt') : t('تحصيل هذا الدين', 'Collect this debt')}
           </button>
         </div>)}

@@ -66,6 +66,7 @@ bdi { font-variant-numeric: tabular-nums; }
 .lang-btn { min-height: 37px; font-size: 12px; }
 
 .workspace { min-height: 100vh; }
+.workspace[data-read-only] [data-write] { display: none !important; }
 .sidebar {
   position: fixed; z-index: 4; inset-block: 0; inset-inline-start: 0;
   width: var(--side); display: flex; flex-direction: column; overflow: auto;
@@ -198,7 +199,8 @@ tr:last-child td { border-bottom: 0; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .field-wide { grid-column: 1 / -1; }
 .form-note { border-radius: 9px; background: #f4f0e7; color: #71644b; font-size: 13px; padding: 9px 11px; }
-.debt-editor-fields, .debt-direction, .purchase-fields { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.debt-editor-fields, .debt-direction, .purchase-fields, .owner-account-fields { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.owner-account-fields { margin-block-start: 12px; }
 .debt-direction legend { font-weight: 800; margin-bottom: 8px; }
 .debt-direction-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .debt-option { display: flex; align-items: flex-start; gap: 7px; cursor: pointer; padding: 10px; border: 1px solid #d7d1c7; border-radius: 11px; }

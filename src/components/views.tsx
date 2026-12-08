@@ -63,8 +63,8 @@ export function EntryTable({ entries, lang, onReceipt, edit, compact = false, pu
         {!compact && !purchases && <td data-label={t('بالريال', 'In SAR')} className="number"><MoneyAmount amount={baseAmount(e)} lang={lang} />{e.currency !== 'SAR' && <small className="table-sub"><bdi>× {e.rate}</bdi></small>}</td>}
         {!compact && <td data-label={t('المرفق', 'Attachment')}>{e.receipt_path ? <button className="icon-btn" onClick={() => onReceipt(e.receipt_path!)} aria-label={t('تنزيل المرفق', 'Download attachment')}><Download size={16} /></button> : '—'}</td>}
         {edit && <td className="entry-actions" data-label={t('إدارة الحركة', 'Manage transaction')}><div className="actions">
-          {!e.voided_at && <><button className={purchases || expenses ? 'btn secondary' : 'icon-btn'} onClick={() => edit({ type: e.invoice_items ? 'purchase' : 'entry', original: e })} aria-label={editLabel} title={editLabel}><Pencil size={16} />{(purchases || expenses) && t('تعديل', 'Edit')}</button>
-            <button className="icon-btn" onClick={() => edit({ type: 'void', original: e })} aria-label={e.kind === 'purchase' ? t('إلغاء الفاتورة', 'Void invoice') : t('إلغاء الحركة', 'Void transaction')} title={e.kind === 'purchase' ? t('إلغاء الفاتورة', 'Void invoice') : t('إلغاء الحركة', 'Void transaction')}><Ban size={16} /></button></>}
+          {!e.voided_at && <><button className={purchases || expenses ? 'btn secondary' : 'icon-btn'} data-write onClick={() => edit({ type: e.invoice_items ? 'purchase' : 'entry', original: e })} aria-label={editLabel} title={editLabel}><Pencil size={16} />{(purchases || expenses) && t('تعديل', 'Edit')}</button>
+            <button className="icon-btn" data-write onClick={() => edit({ type: 'void', original: e })} aria-label={e.kind === 'purchase' ? t('إلغاء الفاتورة', 'Void invoice') : t('إلغاء الحركة', 'Void transaction')} title={e.kind === 'purchase' ? t('إلغاء الفاتورة', 'Void invoice') : t('إلغاء الحركة', 'Void transaction')}><Ban size={16} /></button></>}
           {e.revision > 1 && <button className="icon-btn" onClick={() => edit({ type: 'history', original: e })} aria-label={t('سجل التغييرات', 'Change history')} title={t('سجل التغييرات', 'Change history')}><History size={16} /></button>}
         </div></td>}
       </tr>;
@@ -91,8 +91,8 @@ export function Dashboard({ data, entries, lang, navigate, onReceipt, edit }: {
   return <>
     {!data.entries.length && <section className="panel welcome-panel">
       <h2>{t('السجل فارغ', 'Ledger is empty')}</h2>
-      <div className="actions"><button className="btn primary" onClick={() => edit({ type: 'entry', kind: 'funding' })}><Wallet size={17} />{t('تسجيل رصيد', 'Record balance')}</button>
-        <button className="btn secondary" onClick={() => edit({ type: 'purchase' })}><ShoppingBag size={17} />{t('إضافة فاتورة شراء', 'Add purchase invoice')}</button></div>
+      <div className="actions"><button className="btn primary" data-write onClick={() => edit({ type: 'entry', kind: 'funding' })}><Wallet size={17} />{t('تسجيل رصيد', 'Record balance')}</button>
+        <button className="btn secondary" data-write onClick={() => edit({ type: 'purchase' })}><ShoppingBag size={17} />{t('إضافة فاتورة شراء', 'Add purchase invoice')}</button></div>
     </section>}
     <div className="metric-grid">
       <article className="metric metric-feature"><div className="metric-top"><span>{t('صافي الحركة النقدية', 'Net cash movement')}</span><span className="metric-icon"><Wallet size={19} /></span></div>

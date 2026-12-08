@@ -69,7 +69,7 @@ export type CashTransfer = {
   from_account: 'cash' | 'bank'; notes: string; created_at: string; revision: number; voided_at: string | null;
 };
 export type Dataset = { entries: Entry[]; products: Product[]; containers: Container[]; loads: Load[]; invoice_loads: InvoiceLoad[]; history: EntryHistory[];
-  account_notes?: AccountNote[]; cash_transfers?: CashTransfer[] };
+  account_notes?: AccountNote[]; cash_transfers?: CashTransfer[]; read_only?: boolean };
 export const emptyData = (): Dataset => ({ entries: [], products: [], containers: [], loads: [], invoice_loads: [], history: [] });
 export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
 export const minor = (value: string | number) => Math.round(Number(value) * 100);

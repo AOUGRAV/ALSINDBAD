@@ -51,7 +51,7 @@ export function Shipments({ data, lang, selected, select, edit, advance, updatin
       <ContainerTotal total={total} lang={lang} />
       <div className="actions">
         <button className="btn secondary" onClick={() => select(row.id)}>{t('عرض الحاوية', 'Open container')}</button>
-        <button className="btn secondary" onClick={() => edit({ type: 'manifest', container: row })}><Pencil size={15} />{editLabel}</button>
+        <button className="btn secondary" data-write onClick={() => edit({ type: 'manifest', container: row })}><Pencil size={15} />{editLabel}</button>
       </div>
     </article>;
   })}</div>;
@@ -76,12 +76,12 @@ export function Shipments({ data, lang, selected, select, edit, advance, updatin
     <h2><bdi>{container.name}</bdi></h2>
     <p>{container.destination}{container.booking && <> · <bdi>{container.booking}</bdi></>}</p>
     <div className="actions">
-      <button className="btn primary" onClick={() => edit({ type: 'manifest', container })}><Pencil size={15} />{editLabel}</button>
-      {canLoadLegacy && <button className="btn secondary" onClick={() => edit({ type: 'load', container })}>{t('تحميل أصناف سابقة', 'Load legacy stock')}</button>}
-      <button className="btn secondary" onClick={() => edit({ type: 'entry', kind: 'expense', expenseOnly: true, container })}>
+      <button className="btn primary" data-write onClick={() => edit({ type: 'manifest', container })}><Pencil size={15} />{editLabel}</button>
+      {canLoadLegacy && <button className="btn secondary" data-write onClick={() => edit({ type: 'load', container })}>{t('تحميل أصناف سابقة', 'Load legacy stock')}</button>}
+      <button className="btn secondary" data-write onClick={() => edit({ type: 'entry', kind: 'expense', expenseOnly: true, container })}>
         <Plus size={15} />{t('إضافة مصروف', 'Add expense')}
       </button>
-      {container.status !== 'arrived' && <button className="btn secondary" disabled={Boolean(updating) || (preparing && !loaded)} onClick={() => advance(container)}>
+      {container.status !== 'arrived' && <button className="btn secondary" disabled={Boolean(updating) || (preparing && !loaded)} data-write onClick={() => advance(container)}>
         {updating === container.id ? t('جارٍ التحديث…', 'Updating…') : preparing ? t('تسجيل الشحن', 'Mark shipped') : t('تسجيل الوصول', 'Mark arrived')}
       </button>}
     </div>
@@ -123,12 +123,12 @@ export function Shipments({ data, lang, selected, select, edit, advance, updatin
     </div>
     <section className="manifest-picker" aria-labelledby="shipment-expenses-heading">
       <div className="manifest-view-switch"><h3 id="shipment-expenses-heading">{t('مصاريف الحاوية', 'Container expenses')}</h3>
-        <button className="btn secondary" onClick={() => edit({ type: 'manifest', container })}><Plus size={15} />{t('اختيار مصروف مسجل', 'Select an existing expense')}</button>
+        <button className="btn secondary" data-write onClick={() => edit({ type: 'manifest', container })}><Plus size={15} />{t('اختيار مصروف مسجل', 'Select an existing expense')}</button>
       </div>
       {!cost.expenses.length && <Empty>{t('لا توجد مصاريف مرتبطة.', 'No linked expenses.')}</Empty>}
       {cost.expenses.map(expense => <article className="purchase-item" key={expense.id}>
         <div className="manifest-invoice-head"><div><strong>{expense.category} · {expense.description}</strong><small>{expense.party} · <bdi>{expense.date}</bdi></small></div>
-          <button className="icon-btn" aria-label={t('تعديل المصروف', 'Edit expense') + ' · ' + expense.description} onClick={() => edit({ type: 'entry', kind: 'expense', expenseOnly: true, original: expense })}><Pencil size={16} /></button>
+          <button className="icon-btn" aria-label={t('تعديل المصروف', 'Edit expense') + ' · ' + expense.description} data-write onClick={() => edit({ type: 'entry', kind: 'expense', expenseOnly: true, original: expense })}><Pencil size={16} /></button>
         </div>
         <MoneyAmount amount={baseAmount(expense)} lang={lang} />
         {expense.notes && <p className="record-note">{expense.notes}</p>}

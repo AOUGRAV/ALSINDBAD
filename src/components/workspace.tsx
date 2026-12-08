@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
-import { Calculator, ChartNoAxesCombined, CircleDollarSign, ClipboardList, Globe2, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, RefreshCw, Ship, ShoppingBag, Wallet, X } from 'lucide-react';
+import { Calculator, ChartNoAxesCombined, CircleDollarSign, ClipboardList, Globe2, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, RefreshCw, Ship, ShoppingBag, UserRound, Wallet, X } from 'lucide-react';
 import { activeEntries, emptyData, type Container, type Dataset, type Lang } from '@/lib/domain';
 import { debtAccounts, debtAccountKey } from '@/lib/debt-accounts';
 import { advanceContainer, configured, correctDebtCurrency, downloadReceipt, loadData, reassignDebtPayment, reviseEntry, saveAccountNote, saveCashTransfer, saveContainerManifest, saveDebtMovement, saveEntry, saveLoad, setCustodyExclusion, supabase, uploadReceipt, WorkspaceAccessError } from '@/lib/storage';
@@ -16,6 +16,8 @@ import { Dashboard, Ledger } from './views';
 import { Reports } from './reports';
 import { CashTransferEditor, Custody, CustodyExclusionEditor, InvoicePaymentEditor } from './custody';
 import { SignIn } from './sign-in';
+import { OwnerAccountDialog } from './owner-account';
+import { emailForLogin } from '../../supabase/functions/owner-account/login';
 
 const Pricing = dynamic(() => import('./pricing').then(module => module.Pricing));
 
@@ -46,6 +48,7 @@ export default function Workspace() {
   const [manifestRefreshing, setManifestRefreshing] = useState(false);
   const [debtAccountId, setDebtAccountId] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [ownerAccount, setOwnerAccount] = useState(false);
   const [menu, setMenu] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const menuClose = useRef<HTMLButtonElement>(null);
@@ -132,8 +135,11 @@ export default function Workspace() {
     setBusy(true);
     const form = new FormData(event.currentTarget);
     try {
-      const { error: problem } = await supabase().auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) });
-      if (problem) setError(t('تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.', 'Sign-in failed. Check your email and password.'));
+      const email = emailForLogin(String(form.get('identifier') ?? ''));
+      const credentialsError = t('تعذر تسجيل الدخول. تحقق من اسم المستخدم أو البريد وكلمة المرور.', 'Sign-in failed. Check your username or email and password.');
+      if (!email) { setError(credentialsError); return; }
+      const { error: problem } = await supabase().auth.signInWithPassword({ email, password: String(form.get('password')) });
+      if (problem) setError(credentialsError);
     } catch (problem) { setError(errorMessage(problem)); }
     finally { setBusy(false); }
   }
@@ -153,6 +159,7 @@ export default function Workspace() {
       setContainerId(null);
       setDebtAccountId(null);
       setEditor(null);
+      setOwnerAccount(false);
       setMenu(false);
       setNotice('');
     } catch (problem) { setError(errorMessage(problem)); }
@@ -166,6 +173,7 @@ export default function Workspace() {
     window.scrollTo(0, 0);
   }
   async function record(change: RecordChange) {
+    if (data.read_only) throw new Error(t('هذا الحساب للعرض فقط.', 'This account is read-only.'));
     if (change.type === 'custody-exclusion') {
       await setCustodyExclusion(change.original, change.excluded);
     } else if (change.type === 'account-note') {
@@ -197,7 +205,7 @@ export default function Workspace() {
     setNotice(change.type === 'void' ? t('أُزيلت الحركة من الأرصدة.', 'Transaction removed from balances.') : t('تم الحفظ بنجاح.', 'Saved successfully.'));
   }
   async function changeStatus(container: Container) {
-    if (updating || container.status === 'arrived') return;
+    if (data.read_only || updating || container.status === 'arrived') return;
     setError('');
     setUpdating(container.id);
     try {
@@ -221,6 +229,8 @@ export default function Workspace() {
   const entries = [...data.entries].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   const currentEntries = activeEntries(entries);
   const ready = loadedFor === userId;
+  const readOnly = Boolean(data.read_only);
+  const edit = (next: Editor) => { if (!readOnly || next.type === 'history') setEditor(next); };
   const expenseView = section === 'purchases' && purchaseView === 'expense';
   const action = section === 'custody' ? t('استلام عهدة', 'Receive funds') : section === 'shipments' ? t('حاوية جديدة', 'New container') : expenseView ? t('إضافة مصروف', 'Add expense') :
     section === 'purchases' || section === 'receipts' ? t('إضافة فاتورة', 'Add invoice') : section === 'debts' ? t('إضافة حركة', 'Add movement') : t('عملية جديدة', 'New transaction');
@@ -239,7 +249,7 @@ export default function Workspace() {
     else setEditor({ type: 'entry', kind: 'expense' });
   }
 
-  return <div className="workspace">
+  return <div className="workspace" data-read-only={readOnly || undefined}>
     {menu && <div className="sidebar-overlay no-print" aria-hidden="true" onClick={closeMenu} />}
     <aside id="workspace-sidebar" className={'sidebar no-print' + (menu ? ' sidebar-open' : '')}>
       <div className="sidebar-head">
@@ -250,6 +260,7 @@ export default function Workspace() {
         <Icon size={18} strokeWidth={1.8} /><span>{t(labels[0], labels[1])}</span>
       </button>)}</nav>
       <div className="sidebar-bottom">
+        {ready && !readOnly && <button className="btn sidebar-exit" onClick={() => { setMenu(false); setOwnerAccount(true); }}><UserRound size={17} />{t('حساب المالك', 'Owner account')}</button>}
         <button className="btn sidebar-exit" disabled={busy} onClick={exitWorkspace}><LogOut size={17} />{t('تسجيل الخروج', 'Sign out')}</button>
       </div>
     </aside>
@@ -260,7 +271,8 @@ export default function Workspace() {
       </header>
       <main className="main-content">
         <div className="page-heading no-print"><h1>{t(current.labels[0], current.labels[1])}</h1>
-          {ready && section !== 'reports' && section !== 'pricing' && <button className="btn primary" onClick={openEditor}><Plus size={19} />{action}</button>}
+          {ready && readOnly && <span className="tag">{t('للعرض فقط', 'View only')}</span>}
+          {ready && !readOnly && section !== 'reports' && section !== 'pricing' && <button className="btn primary" onClick={openEditor}><Plus size={19} />{action}</button>}
         </div>
         {error && <div className="error-box no-print" role="alert">{error}</div>}
         {loadError && <div className="error-box no-print" role="alert">
@@ -270,27 +282,28 @@ export default function Workspace() {
         </div>}
         {!ready && !loadError && !error && <p role="status" className="panel empty">{t('جارٍ تحميل السجلات…', 'Loading records…')}</p>}
         {ready && <>
-          {section === 'overview' && <Dashboard data={data} entries={currentEntries} lang={lang} navigate={navigate} onReceipt={receipt} edit={setEditor} />}
-          {section === 'custody' && <Custody data={data} lang={lang} edit={setEditor} onReceipt={receipt} />}
-          {(section === 'ledger' || section === 'receipts') && <Ledger key={section} entries={entries} lang={lang} kind={section === 'receipts' ? 'receipts' : undefined} onReceipt={receipt} edit={setEditor} />}
+          {section === 'overview' && <Dashboard data={data} entries={currentEntries} lang={lang} navigate={navigate} onReceipt={receipt} edit={edit} />}
+          {section === 'custody' && <Custody data={data} lang={lang} edit={edit} onReceipt={receipt} />}
+          {(section === 'ledger' || section === 'receipts') && <Ledger key={section} entries={entries} lang={lang} kind={section === 'receipts' ? 'receipts' : undefined} onReceipt={receipt} edit={edit} />}
           {section === 'purchases' && <>
             <div className="actions purchase-switch" role="group" aria-label={t('المشتريات والمصاريف', 'Purchases and expenses')}>
               <button className="btn secondary" aria-pressed={purchaseView === 'purchase'} onClick={() => setPurchaseView('purchase')}>{t('المشتريات', 'Purchases')}</button>
               <button className="btn secondary" aria-pressed={purchaseView === 'expense'} onClick={() => setPurchaseView('expense')}>{t('المصاريف', 'Expenses')}</button>
             </div>
-            <Ledger key={purchaseView} entries={entries} lang={lang} kind={purchaseView} onReceipt={receipt} edit={setEditor} />
+            <Ledger key={purchaseView} entries={entries} lang={lang} kind={purchaseView} onReceipt={receipt} edit={edit} />
           </>}
-          {section === 'debts' && <DebtAccounts entries={currentEntries} notes={data.account_notes ?? []} save={record} lang={lang} selected={debtAccountId} select={setDebtAccountId} edit={setEditor} onReceipt={receipt} />}
+          {section === 'debts' && <DebtAccounts entries={currentEntries} notes={data.account_notes ?? []} save={record} lang={lang} selected={debtAccountId} select={setDebtAccountId} edit={edit} onReceipt={receipt} readOnly={readOnly} />}
           {section === 'shipments' && (manifestRefreshing
             ? <p role="status" className="panel empty">{t('جارٍ تحديث الحمولة…', 'Refreshing the manifest…')}</p>
-            : <Shipments data={data} lang={lang} selected={containerId} select={setContainerId} edit={setEditor} advance={changeStatus} updating={updating} onReceipt={receipt} />)}
+            : <Shipments data={data} lang={lang} selected={containerId} select={setContainerId} edit={edit} advance={changeStatus} updating={updating} onReceipt={receipt} />)}
           {pricingOpened && <div hidden={section !== 'pricing'}><Pricing key={userId} data={data} lang={lang} /></div>}
           {section === 'reports' && <Reports data={data} lang={lang} />}
         </>}
       </main>
     </div>
     {notice && <div className="toast no-print" role="status">{notice}</div>}
-    {editor && ready && (editor.type === 'custody-exclusion'
+    {ownerAccount && ready && !readOnly && <OwnerAccountDialog key={userId} lang={lang} close={() => setOwnerAccount(false)} />}
+    {editor && ready && (!readOnly || editor.type === 'history') && (editor.type === 'custody-exclusion'
       ? <CustodyExclusionEditor original={editor.original} excluded={editor.excluded} lang={lang} close={() => setEditor(null)} save={record} />
       : editor.type === 'invoice-payment'
       ? <InvoicePaymentEditor original={editor.original} data={data} lang={lang} close={() => setEditor(null)} save={record} />
@@ -304,7 +317,7 @@ export default function Workspace() {
       ? <PaymentTargetDialog rows={editor.rows} data={data} lang={lang} close={() => setEditor(null)} save={record} />
       : editor.type === 'debt' || editor.type === 'settlement' || editor.type === 'movement'
       ? <DebtEditorDialog editor={editor} data={data} lang={lang} close={() => setEditor(null)} save={record} />
-      : <EditorDialog editor={editor} data={data} lang={lang} close={() => setEditor(null)} save={record} onReceipt={receipt} openPurchase={() => setEditor({ type: 'purchase' })}
-        correctInvoicePayment={original => setEditor({ type: 'invoice-payment', original })} />)}
+      : <EditorDialog editor={editor} data={data} lang={lang} close={() => setEditor(null)} save={record} onReceipt={receipt} openPurchase={() => edit({ type: 'purchase' })}
+        correctInvoicePayment={original => edit({ type: 'invoice-payment', original })} />)}
   </div>;
 }

@@ -128,7 +128,7 @@ export function Pricing({ data, lang }: { data: Dataset; lang: Lang }) {
   async function save() {
     setError('');
     const record = validate();
-    if (!record || busy) return;
+    if (!record || busy || data.read_only) return;
     setBusy(true);
     setMessage('');
     try {
@@ -176,7 +176,7 @@ export function Pricing({ data, lang }: { data: Dataset; lang: Lang }) {
   };
   return <div className="pricing-page">
     <div className="actions pricing-toolbar">
-      <button className="btn primary" disabled={busy || sheets === null} onClick={() => {if (maySwitch()) openSource('new');}}><Plus size={17} />{t('كشف جديد', 'New sheet')}</button>
+      <button className="btn primary" data-write disabled={busy || sheets === null} onClick={() => {if (maySwitch()) openSource('new');}}><Plus size={17} />{t('كشف جديد', 'New sheet')}</button>
       <button className="btn secondary" onClick={() => setDialog('quick')}><Calculator size={17} />{t('حسبة سريعة', 'Quick calculator')}</button>
       {draft && <button className="btn secondary" disabled={exporting || busy} onClick={download}><FileSpreadsheet size={17} />{exporting ? t('جارٍ التصدير…', 'Exporting…') : t('تصدير Excel', 'Export Excel')}</button>}
     </div>
@@ -189,17 +189,19 @@ export function Pricing({ data, lang }: { data: Dataset; lang: Lang }) {
         if (maySwitch()) choose(sheet ?? null, Boolean(sheet));
       }}><option value="">{t('اختر كشفًا', 'Choose a sheet')}</option>{sheets.map(sheet => <option key={sheet.id} value={sheet.id}>{sheet.name}</option>)}</select></Field>
       {draft && <>
-        <Field title={t('اسم الكشف', 'Sheet name')}><input value={draft.name} disabled={busy} maxLength={160} onChange={event => {
+        <Field title={t('اسم الكشف', 'Sheet name')}><input value={draft.name} disabled={busy} readOnly={data.read_only} maxLength={160} onChange={event => {
           const name = event.target.value;
           setDraft(old => old && ({...old, name})); setDirty(true); setMessage('');
         }} /></Field>
-        <Field title={t('توزيع المصاريف', 'Allocate expenses by')}><select value={draft.document.allocation} disabled={busy} onChange={event => {
+        <Field title={t('توزيع المصاريف', 'Allocate expenses by')}><select value={draft.document.allocation} disabled={busy || data.read_only} onChange={event => {
           const allocation = event.target.value === 'value' ? 'value' : 'quantity'; update(old => ({...old, allocation}));
         }}><option value="quantity">{t('حسب الكمية', 'Quantity')}</option><option value="value">{t('حسب قيمة الشراء', 'Purchase value')}</option></select></Field>
-        <button className="btn primary" disabled={!dirty || busy} onClick={save}><Save size={17} />{busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ الكشف', 'Save sheet')}</button>
+        <button className="btn primary" data-write disabled={!dirty || busy} onClick={save}><Save size={17} />{busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ الكشف', 'Save sheet')}</button>
       </>}
     </div>}
-    {sheets && !draft && <div className="panel empty">{t('أنشئ كشفًا من حاوية أو ابدأ كشفًا فارغًا.', 'Create a sheet from a container or start blank.')}</div>}
+    {sheets && !draft && <div className="panel empty">{data.read_only
+      ? (sheets.length ? t('اختر كشفًا محفوظًا.', 'Choose a saved sheet.') : t('لا توجد كشوف محفوظة.', 'No saved sheets.'))
+      : t('أنشئ كشفًا من حاوية أو ابدأ كشفًا فارغًا.', 'Create a sheet from a container or start blank.')}</div>}
     {draft && stats && <>
       <div className="metric-grid pricing-metrics" aria-live="polite">
         <div className="metric pricing-metric pricing-total"><span>{t('إجمالي التكلفة', 'Total cost')}</span>{money(stats.cost)}</div>
@@ -213,7 +215,7 @@ export function Pricing({ data, lang }: { data: Dataset; lang: Lang }) {
       </div>
       <section className="panel pricing-table-panel">
         <div className="pricing-section-heading"><h2>{view === 'items' ? t('تسعير المنتجات', 'Product pricing') : t('مصاريف الكشف', 'Sheet expenses')}</h2>
-          <div className="actions">
+          <div className="actions" data-write>
             {view === 'items' && <button className="btn secondary" disabled={busy || draft.document.items.length >= pricingLimit} onClick={() => openSource('invoice')}>{t('إضافة من فاتورة', 'Add from invoice')}</button>}
             {view === 'expenses' && <button className="btn secondary" disabled={busy || draft.document.expenses.length >= pricingLimit} onClick={() => openSource('expense')}>{t('إضافة من مصروف مسجّل', 'Add a recorded expense')}</button>}
             <button className="btn secondary" disabled={busy || draft.document[view].length >= pricingLimit} onClick={() => setEditor({type: view === 'items' ? 'item' : 'expense'})}><Plus size={16} />{view === 'items' ? t('إضافة منتج', 'Add product') : t('إضافة مصروف', 'Add expense')}</button>
@@ -221,7 +223,7 @@ export function Pricing({ data, lang }: { data: Dataset; lang: Lang }) {
         </div>
         {view === 'items' && (draft.document.items.length === 0 ? <p className="empty">{t('لا توجد منتجات في الكشف.', 'No products in this sheet.')}</p> :
           <div className="table-scroll"><table className="pricing-table" aria-label={t('تسعير المنتجات', 'Product pricing')}>
-            <thead><tr>{itemHead.map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
+            <thead><tr>{itemHead.map((title, index) => <th key={title} scope="col" data-write={index === 5 || undefined}>{title}</th>)}</tr></thead>
             <tbody>{draft.document.items.map((item, i) => {
               const row = stats.rows[i], label = item.english || item.name;
               return <tr key={item.id}>
@@ -229,21 +231,21 @@ export function Pricing({ data, lang }: { data: Dataset; lang: Lang }) {
                   <small className="table-sub">{item.quantity} {item.unit}{item.pack > 1 && ` × ${item.pack}`}</small></td>
                 <td data-label={itemHead[1]}>{money(item.purchase)}</td>
                 <td data-label={itemHead[2]}>{money(row.landed)}</td>
-                <td data-label={itemHead[3]}><label className="field pricing-sale"><input type="number" min="0" max="1000000000000" step="0.01" inputMode="decimal" dir="ltr" disabled={busy}
+                <td data-label={itemHead[3]}>{data.read_only ? money(item.sale) : <label className="field pricing-sale"><input type="number" min="0" max="1000000000000" step="0.01" inputMode="decimal" dir="ltr" disabled={busy}
                   aria-label={t(`سعر بيع ${label} بالباوند`, `${label} sale price in pounds`)} value={item.sale ?? ''} placeholder="—" onChange={event => {
                     const sale = event.target.value === '' ? null : event.target.valueAsNumber;
                     if (sale !== null && (!Number.isFinite(sale) || sale < 0 || sale > 1_000_000_000_000)) return;
                     update(old => ({...old, items: withRow(old.items, {...item, sale})}));
-                  }} /></label></td>
+                  }} /></label>}</td>
                 <td data-label={itemHead[4]} className={row.profit !== null && row.profit < 0 ? 'pricing-loss' : ''}>{money(stats.unallocated ? null : row.profit)}{row.margin !== null && !stats.unallocated && <small className="table-sub">{pct(row.margin)}</small>}</td>
-                <td data-label={itemHead[5]}><RowActions lang={lang} label={label} busy={busy} edit={() => setEditor({type: 'item', row: item})} remove={() => update(old => ({...old, items: old.items.filter(product => product.id !== item.id)}))} /></td>
+                <td data-label={itemHead[5]} data-write><RowActions lang={lang} label={label} busy={busy} edit={() => setEditor({type: 'item', row: item})} remove={() => update(old => ({...old, items: old.items.filter(product => product.id !== item.id)}))} /></td>
               </tr>;
             })}</tbody>
           </table></div>)}
         {view === 'expenses' && <div className="pricing-expense-list">
           {draft.document.expenses.length === 0 && <p className="empty">{t('لا توجد مصاريف في الكشف.', 'No expenses in this sheet.')}</p>}
           {draft.document.expenses.map(row => <div className="pricing-expense" key={row.id}><div><strong dir="auto">{row.label}</strong>{row.stage && <small className="table-sub">{stageLabel(row.stage)}</small>}</div>
-            {money(toPounds(row.amount, row.currency))}<RowActions lang={lang} label={row.label} busy={busy} edit={() => setEditor({type: 'expense', row})} remove={() => update(old => ({...old, expenses: old.expenses.filter(expense => expense.id !== row.id)}))} /></div>)}
+            {money(toPounds(row.amount, row.currency))}{!data.read_only && <RowActions lang={lang} label={row.label} busy={busy} edit={() => setEditor({type: 'expense', row})} remove={() => update(old => ({...old, expenses: old.expenses.filter(expense => expense.id !== row.id)}))} />}</div>)}
         </div>}
       </section>
     </>}
