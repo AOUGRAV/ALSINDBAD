@@ -33,13 +33,6 @@ const navigation = [
 type Section = typeof navigation[number]['id'];
 const languageKey = 'alsindbad.language';
 
-function Brand() {
-  return <div className="brand">
-    <span className="brand-logo"><img src="/brand/alsindbad-wordmark.png" width={1774} height={887} alt="" /></span>
-    <strong lang="ar">السندباد</strong>
-  </div>;
-}
-
 export default function Workspace() {
   const [lang, setLang] = useState<Lang>('ar');
   const [userId, setUserId] = useState<string | null>(null);
@@ -249,7 +242,10 @@ export default function Workspace() {
   return <div className="workspace">
     {menu && <div className="sidebar-overlay no-print" aria-hidden="true" onClick={closeMenu} />}
     <aside id="workspace-sidebar" className={'sidebar no-print' + (menu ? ' sidebar-open' : '')}>
-      <div className="sidebar-head"><Brand />{menu && <button ref={menuClose} className="icon-btn sidebar-close" aria-label={t('إغلاق القائمة', 'Close navigation')} onClick={closeMenu}><X size={20} /></button>}</div>
+      <div className="sidebar-head">
+        <img className="sidebar-logo" src="/brand/alsindbad-wordmark.png" width={1774} height={887} alt={t('شعار السندباد', 'ALSINDBAD logo')} />
+        {menu && <button ref={menuClose} className="icon-btn sidebar-close" aria-label={t('إغلاق القائمة', 'Close navigation')} onClick={closeMenu}><X size={20} /></button>}
+      </div>
       <nav aria-label={t('القائمة الرئيسية', 'Main navigation')}>{navigation.map(({ id, labels, icon: Icon }) => <button key={id} className={id === section ? 'nav-active' : ''} aria-current={id === section ? 'page' : undefined} onClick={() => navigate(id)}>
         <Icon size={18} strokeWidth={1.8} /><span>{t(labels[0], labels[1])}</span>
       </button>)}</nav>
