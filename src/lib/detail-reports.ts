@@ -1,6 +1,7 @@
-import { baseAmount, containerStatusLabels, kindLabels, today, type Container, type Dataset, type Lang } from './domain';
+import { baseAmount, containerStatusLabels, kindLabels, today, type Container, type Dataset, type Entry, type Lang } from './domain';
 import { containerCost } from './manifest';
 import { cashAccount, custodyLedger, custodyPeriod } from './custody';
+import { movementDirection } from './debt-accounts';
 import { poundsFromRiyals } from './pounds';
 
 export type ExportCell = string | number;
@@ -12,6 +13,61 @@ const gbp = (amount: number) => money(poundsFromRiyals(amount));
 const textColumn = (title: string, width = 24): ExportColumn => ({ title, width });
 const amountColumn = (title: string): ExportColumn => ({ title, width: 19, format: 'money' });
 const safeName = (name: string) => name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 100);
+
+type StatementAmount = Pick<Entry, 'amount' | 'currency' | 'scope'>;
+export type StatementMovement = StatementAmount & Pick<Entry, 'date' | 'created_at' | 'description' | 'notes' | 'kind' | 'opening'> & { label: string };
+
+export function accountStatementReport(name: string, balances: StatementAmount[], movements: StatementMovement[], notes: string | undefined, lang: Lang): DetailReport {
+  const t = (ar: string, en: string) => lang === 'ar' ? ar : en;
+  const date = today();
+  const scope = (value: Entry['scope']) => value === 'personal' ? t('شخصي', 'Personal') : t('تجاري', 'Business');
+  const format = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function amount(value: number, currency: Entry['currency']) {
+    const original = `${format.format(money(value))} ${currency}`;
+    return currency === 'SAR' ? `${original}\n${format.format(gbp(value))} GBP` : original;
+  }
+  const totals = new Map<string, { received: number; paid: number }>();
+
+  const history: ExportTable = {
+    title: t('حركات الحساب', 'Account activity'),
+    columns: [{ ...textColumn(t('التاريخ', 'Date'), 16), direction: 'ltr' }, textColumn(t('البيان', 'Description'), 42),
+      amountColumn(t('مدين', 'Debit')), amountColumn(t('دائن', 'Credit'))],
+    rows: [...movements].sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at)).map(row => {
+      const detail = [`${row.label} · ${scope(row.scope)}`, row.description !== row.label && row.description, row.notes].filter(Boolean).join('\n');
+      const credit = row.kind === 'purchase' || movementDirection(row) === 'take';
+      if (!row.opening && row.kind !== 'purchase') {
+        const key = row.currency + '/' + row.scope;
+        const total = totals.get(key) ?? { received: 0, paid: 0 };
+        if (credit) total.received += row.amount;
+        else total.paid += row.amount;
+        totals.set(key, total);
+      }
+      const value = amount(credit ? row.amount : -row.amount, row.currency);
+      return [row.date, detail, credit ? '' : value, credit ? value : ''];
+    }),
+  };
+  const closing: ExportTable = {
+    title: t('إجماليات الحساب', 'Account totals'),
+    columns: [textColumn(t('النطاق', 'Scope'), 18), amountColumn(t('إجمالي أخذت منه', 'Total received')),
+      amountColumn(t('إجمالي أعطيته', 'Total paid')), amountColumn(t('المتبقي', 'Outstanding'))],
+    rows: balances.map(balance => {
+      const total = totals.get(balance.currency + '/' + balance.scope);
+      const remaining = balance.amount < 0 ? t('المتبقي له', 'We owe') : balance.amount > 0 ? t('المتبقي لنا', 'Owed to us') : t('مسدّد', 'Settled');
+      return [`${scope(balance.scope)} · ${balance.currency}`, amount(total?.received ?? 0, balance.currency),
+        amount(total?.paid ? -total.paid : 0, balance.currency), `${remaining}\n${amount(Math.abs(balance.amount), balance.currency)}`];
+    }),
+  };
+  return {
+    title: `${t('كشف حساب', 'Account statement')} - ${name}`, subtitle: `${t('تاريخ الإصدار', 'Issued on')} ${date}`,
+    filename: `${safeName(name)} - ${t('كشف حساب', 'Account statement')} - ${date}`, lang,
+    summary: { title: t('الرصيد الحالي', 'Current balance'), columns: [textColumn(t('الرصيد', 'Balance'), 42), amountColumn(t('المبلغ', 'Amount'))],
+      rows: balances.map(balance => {
+        const side = balance.amount > 0 ? t('لنا', 'Owed to us') : balance.amount < 0 ? t('علينا', 'We owe') : t('مسدّد', 'Settled');
+        return [`${side} · ${scope(balance.scope)}`, amount(Math.abs(balance.amount), balance.currency)];
+      }) },
+    tables: notes ? [history, closing, { title: '', columns: [textColumn(t('ملاحظات الحساب', 'Account notes'))], rows: [[notes]] }] : [history, closing],
+  };
+}
 
 export function containerReport(data: Dataset, container: Container, lang: Lang): DetailReport {
   const t = (ar: string, en: string) => lang === 'ar' ? ar : en;

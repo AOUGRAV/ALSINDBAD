@@ -92,9 +92,9 @@ function loadFonts() {
   })).catch(problem => { fonts = undefined; throw problem; });
 }
 
-export async function reportPdf(report: DetailReport) {
+export async function reportPdf(report: DetailReport, orientation: 'landscape' | 'portrait' = 'landscape') {
   const [{ jsPDF }, { autoTable }, fontData] = await Promise.all([import('jspdf'), import('jspdf-autotable'), loadFonts()]);
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', putOnlyUsedFonts: true });
+  const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4', putOnlyUsedFonts: true });
   fontData.forEach((font, index) => {
     const name = index ? 'Amiri-Bold.ttf' : 'Amiri-Regular.ttf';
     doc.addFileToVFS(name, font);
@@ -103,11 +103,25 @@ export async function reportPdf(report: DetailReport) {
   doc.setFont('Amiri', 'normal');
   doc.setProperties({ title: report.title, author: 'ALSINDBAD', subject: report.subtitle });
   const rtl = report.lang === 'ar';
-  let y = 40;
+  const margin = 14;
+  const width = doc.internal.pageSize.getWidth();
+  const height = doc.internal.pageSize.getHeight();
+  const textWidth = width - margin * 2;
+  const leadingEdge = rtl ? width - margin : margin;
+  const align = rtl ? 'right' : 'left';
+  doc.setFont('Amiri', 'bold').setFontSize(18);
+  const title = doc.splitTextToSize(report.title, textWidth) as string[];
+  doc.setFont('Amiri', 'normal').setFontSize(10);
+  const subtitle = doc.splitTextToSize(report.subtitle, textWidth) as string[];
+  const subtitleY = 24 + (title.length - 1) * 8;
+  const headerHeight = subtitleY + 8 + (subtitle.length - 1) * 5;
+  let y = headerHeight + 8;
   function table(data: ExportTable) {
-    if (y > 157) { doc.addPage(); y = 40; }
-    doc.setFont('Amiri', 'bold').setFontSize(13).setTextColor('#303436');
-    doc.text(data.title, rtl ? 283 : 14, y, { align: rtl ? 'right' : 'left' });
+    if (y > height - 53) { doc.addPage(); y = headerHeight + 8; }
+    if (data.title) {
+      doc.setFont('Amiri', 'bold').setFontSize(13).setTextColor('#303436');
+      doc.text(data.title, leadingEdge, y, { align });
+    }
     const columns = rtl ? [...data.columns].reverse() : data.columns;
     const formatted = data.rows.map(row => row.map((value, index) => typeof value === 'number' ? new Intl.NumberFormat('en-GB', {
       minimumFractionDigits: data.columns[index].format === 'money' ? 2 : 0,
@@ -115,14 +129,17 @@ export async function reportPdf(report: DetailReport) {
     }).format(value) : value));
     const rows = formatted.map(row => rtl ? [...row].reverse() : row);
     autoTable(doc, {
-      startY: y + 4, margin: { top: 39, bottom: 18, left: 14, right: 14 }, theme: 'plain',
+      startY: y + (data.title ? 4 : 0), margin: { top: headerHeight + 7, bottom: 18, left: margin, right: margin }, theme: 'plain',
       head: [columns.map(column => column.title)], body: rows.length ? rows : [columns.map((_, i) => i === 0 ? rtl ? 'لا توجد سجلات' : 'No records' : '')],
       styles: { font: 'Amiri', fontSize: 10, cellPadding: 2.5, valign: 'middle', halign: rtl ? 'right' : 'left', overflow: 'linebreak', lineColor: '#E3E0D9', lineWidth: { bottom: .15 } },
       headStyles: { font: 'Amiri', fontStyle: 'bold', fillColor: '#303436', textColor: '#FFFFFF', fontSize: 10 },
       alternateRowStyles: { fillColor: '#F4F2ED' },
-      columnStyles: Object.fromEntries(columns.map((column, index) => [index, { cellWidth: 269 * column.width / columns.reduce((sum, col) => sum + col.width, 0), halign: column.format ? 'right' : column.direction === 'ltr' ? 'left' : rtl ? 'right' : 'left' }])),
+      columnStyles: Object.fromEntries(columns.map((column, index) => [index, { cellWidth: textWidth * column.width / columns.reduce((sum, col) => sum + col.width, 0), halign: column.format ? 'right' : column.direction === 'ltr' ? 'left' : align }])),
       rowPageBreak: 'avoid',
-      didParseCell: ({ cell }) => {
+      didParseCell: ({ cell, column, section }) => {
+        if (section === 'body' && columns[column.index]?.format === 'money' && /^-\d/.test(cell.text[0] ?? '')) {
+          cell.styles.textColor = '#A02124';
+        }
         // AutoTable defaults to an LTR paragraph. Use logical RTL input for
         // Arabic cells while preserving Latin references and number order.
         cell.styles.textOptions = { isInputVisual: false, isOutputVisual: true,
@@ -136,20 +153,20 @@ export async function reportPdf(report: DetailReport) {
   const pages = doc.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
     doc.setPage(page);
-    doc.setFillColor('#F4F2ED').rect(0, 0, 297, 32, 'F');
+    doc.setFillColor('#F4F2ED').rect(0, 0, width, headerHeight, 'F');
     doc.setFont('Amiri', 'bold').setFontSize(18).setTextColor('#303436');
-    doc.text(report.title, rtl ? 283 : 14, 14, { align: rtl ? 'right' : 'left' });
+    doc.text(title, leadingEdge, 14, { align });
     doc.setFont('Amiri', 'normal').setFontSize(10);
-    doc.text(report.subtitle, rtl ? 283 : 14, 24, { align: rtl ? 'right' : 'left' });
-    doc.setDrawColor('#DDD8CD').line(14, 194, 283, 194);
+    doc.text(subtitle, leadingEdge, subtitleY, { align });
+    doc.setDrawColor('#DDD8CD').line(margin, height - 16, width - margin, height - 16);
     doc.setFontSize(9).setTextColor('#6D6A63');
-    doc.text('ALSINDBAD · 1 GBP = 5 SAR', 14, 201);
-    doc.text(`${page} / ${pages}`, 283, 201, { align: 'right' });
+    doc.text('ALSINDBAD · 1 GBP = 5 SAR', margin, height - 9);
+    doc.text(`${page} / ${pages}`, width - margin, height - 9, { align: 'right' });
   }
   return doc;
 }
 
-export async function downloadReportPdf(report: DetailReport) {
-  const doc = await reportPdf(report);
+export async function downloadReportPdf(report: DetailReport, orientation?: 'landscape' | 'portrait') {
+  const doc = await reportPdf(report, orientation);
   downloadBlob(doc.output('blob'), report.filename + '.pdf');
 }

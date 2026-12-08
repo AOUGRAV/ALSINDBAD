@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Check, Download, Pencil, Printer, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Check, Download, Pencil, Trash2 } from 'lucide-react';
 import { debtAccounts, debtAccountKey, movementDirection, type MovementDirection } from '@/lib/debt-accounts';
 import { debtPrincipal, debtSide, type AccountNote, type DebtDirection, type Entry, type Lang } from '@/lib/domain';
 import { MoneyAmount } from './money-amount';
 import { Field, errorMessage, translate, type Editor, type RecordChange } from './forms';
 import { Empty } from './views';
-import { AccountStatement } from './account-statement';
+import { accountStatementReport } from '@/lib/detail-reports';
 
 type Account = ReturnType<typeof debtAccounts>[number];
 
@@ -78,6 +78,8 @@ export function DebtAccounts({ entries, notes = [], save, lang, selected, select
   const t = translate(lang);
   const [side, setSide] = useState<'all' | DebtDirection>('all');
   const [query, setQuery] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<{ account: string; message: string } | null>(null);
   const accounts = debtAccounts(entries);
   const account = accounts.find(item => item.key === selected);
 
@@ -102,6 +104,7 @@ export function DebtAccounts({ entries, notes = [], save, lang, selected, select
   }
 
   const buckets = [...account.balances.values()];
+  const note = notes.find(note => note.party_key === account.key);
   const currency = new Set(buckets.map(bucket => bucket.currency)).size === 1 ? buckets[0].currency : undefined;
   const scope = new Set(buckets.map(bucket => bucket.scope)).size === 1 ? buckets[0].scope : undefined;
   const movement = (direction: MovementDirection) => edit({ type: 'movement', party: account.name, direction, currency, scope });
@@ -120,20 +123,35 @@ export function DebtAccounts({ entries, notes = [], save, lang, selected, select
       ? (inbound ? t('رصيد افتتاحي علينا', 'Opening payable') : t('رصيد افتتاحي لنا', 'Opening receivable'))
       : inbound ? t('أخذت منه', 'Received') : t('أعطيته', 'Paid');
     const amount = rows.reduce((sum, row) => sum + (row.kind === 'purchase' ? debtPrincipal(row) : row.amount), 0);
-    return { key, rows, first, label, amount, date: first.date, scope: first.scope, currency: first.currency, description: first.description, notes: first.notes };
+    return { key, rows, first, label, amount, date: first.date, created_at: first.created_at, scope: first.scope, currency: first.currency,
+      description: first.description, notes: first.notes, kind: first.kind, opening: first.opening };
   });
 
-  return <><section className="panel record-card shipment-detail no-print">
+  async function downloadStatement(name: string, key: string) {
+    if (exporting) return;
+    setExportError(null);
+    setExporting(true);
+    try {
+      const { downloadReportPdf } = await import('@/lib/download-report');
+      await downloadReportPdf(accountStatementReport(name, buckets, movements, note?.notes, lang), 'portrait');
+    } catch (problem) {
+      setExportError({ account: key, message: errorMessage(problem) });
+    } finally { setExporting(false); }
+  }
+
+  return <section className="panel record-card shipment-detail no-print">
     <button className="btn secondary" onClick={() => select(null)}><ArrowLeft className="shipment-back" size={15} />{t('كل الحسابات', 'All accounts')}</button>
     <h2>{account.name}</h2>
     <AccountBalance account={account} lang={lang} />
-    <AccountNotes key={account.key + '/' + (notes.find(note => note.party_key === account.key)?.revision ?? 0)}
-      partyKey={account.key} note={notes.find(note => note.party_key === account.key)} lang={lang} save={save} />
+    <AccountNotes key={account.key + '/' + (note?.revision ?? 0)} partyKey={account.key} note={note} lang={lang} save={save} />
     <div className="actions">
       <button className="btn primary" onClick={() => movement('take')}><ArrowDownLeft size={16} />{t('أخذت منه', 'Received')}</button>
       <button className="btn secondary" onClick={() => movement('give')}><ArrowUpRight size={16} />{t('أعطيته', 'Paid')}</button>
-      <button className="btn secondary" onClick={() => window.print()}><Printer size={16} />{t('كشف حساب PDF', 'Account statement PDF')}</button>
+      <button className="btn secondary" disabled={exporting} onClick={() => downloadStatement(account.name, account.key)}>
+        <Download size={16} />{exporting ? t('جارٍ تجهيز الكشف…', 'Preparing statement…') : t('كشف حساب PDF', 'Account statement PDF')}
+      </button>
     </div>
+    {exportError?.account === account.key && <p className="error-box" role="alert">{exportError.message}</p>}
     <div className="manifest-picker">
       <h3>{t('حركات الحساب', 'Account movements')}</h3>
       {movements.map(({ key, rows, first, label, amount }) => {
@@ -168,5 +186,5 @@ export function DebtAccounts({ entries, notes = [], save, lang, selected, select
         </div>)}
       </details>}
     </div>
-  </section><AccountStatement name={account.name} notes={notes.find(note => note.party_key === account.key)?.notes} balances={buckets} movements={movements} lang={lang} /></>;
+  </section>;
 }

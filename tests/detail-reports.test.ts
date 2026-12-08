@@ -2,9 +2,30 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sampleData } from './fixtures';
 import { cashAmount, preparePurchaseInvoice } from '../src/lib/domain';
-import { containerReport, custodyReport } from '../src/lib/detail-reports';
+import { accountStatementReport, containerReport, custodyReport, type StatementMovement } from '../src/lib/detail-reports';
 import { containerCost } from '../src/lib/manifest';
 import { custodyLedger, custodyPeriod } from '../src/lib/custody';
+
+test('account statements use the party name and separate signed debits from credits in date order', () => {
+  const common = { currency: 'SAR', scope: 'business', date: '2026-12-06', created_at: '2026-12-06T13:00:00Z', opening: false } as const;
+  const movements: StatementMovement[] = [
+    { ...common, amount: 25_000_000, label: 'أعطيته', description: 'أعطيته', kind: 'repay' },
+    { ...common, date: '2026-11-05', amount: 25_000_000, label: 'أخذت منه', description: 'دين', kind: 'borrow' },
+    { ...common, currency: 'GBP', amount: 1800, label: 'فاتورة آجلة', description: 'فاتورة آجلة', kind: 'purchase', notes: 'مرجع 10' },
+    { ...common, currency: 'GBP', amount: 200, label: 'رصيد افتتاحي لنا', description: 'رصيد افتتاحي لنا', kind: 'lend', opening: true },
+  ];
+  const report = accountStatementReport('عادل', [{ ...common, amount: 0 }, { ...common, currency: 'GBP', amount: -1600 }], movements, 'ملاحظة الحساب', 'ar');
+  assert.match(report.filename, /^عادل - كشف حساب - \d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(report.tables[0].columns.map(column => column.title), ['التاريخ', 'البيان', 'مدين', 'دائن']);
+  assert.deepEqual(report.tables[0].rows.map(row => row.slice(2)), [
+    ['', '250,000.00 SAR\n50,000.00 GBP'], ['-250,000.00 SAR\n-50,000.00 GBP', ''], ['', '18.00 GBP'], ['-2.00 GBP', ''],
+  ]);
+  assert.deepEqual(report.tables[1].rows, [
+    ['تجاري · SAR', '250,000.00 SAR\n50,000.00 GBP', '-250,000.00 SAR\n-50,000.00 GBP', 'مسدّد\n0.00 SAR\n0.00 GBP'],
+    ['تجاري · GBP', '0.00 GBP', '0.00 GBP', 'المتبقي له\n16.00 GBP'],
+  ]);
+  assert.deepEqual(report.tables[2].rows, [['ملاحظة الحساب']]);
+});
 
 test('container exports contain only loaded quantities and their allocated cost, plus active linked expenses', () => {
   const data = sampleData(), container = data.containers[0];

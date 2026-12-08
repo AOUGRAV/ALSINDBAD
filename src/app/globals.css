@@ -31,7 +31,6 @@ bdi { font-variant-numeric: tabular-nums; }
 .field textarea { width: 100%; min-height: 90px; padding: 10px 12px; border: 1px solid #d6d1c7; border-radius: 10px; background: white; color: var(--ink); font-size: 14px; font-weight: 400; line-height: 1.6; resize: vertical; }
 .account-notes { display: grid; justify-items: start; gap: 9px; margin-block: 16px; width: 100%; }
 .account-notes .field { width: 100%; }
-.statement-note { margin-block: 12pt; }
 .custody-actions { margin-bottom: 15px; }
 .custody-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .custody-filters .field { flex: 1 1 170px; }
@@ -188,7 +187,6 @@ tr:last-child td { border-bottom: 0; }
 .account-movement .account-row-actions { margin-top: 0; }
 .account-row-actions small { flex-basis: 100%; text-align: end; }
 .movement-preview { margin-top: 10px; }
-.account-statement { display: none; }
 .split-line { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #ece8e1; padding: 7px 0; font-size: 12px; }
 .split-line > :not(.btn) { min-width: 0; overflow-wrap: anywhere; }
 .total-line { color: var(--brand); }
@@ -440,7 +438,6 @@ body:has(.editor[open]) { overflow: hidden; }
 }
 @media print {
   @page { size: A4 landscape; margin: 12mm; }
-  @page account-statement { size: A4 portrait; margin: 15mm; }
   .no-print, .editor { display: none !important; }
   body { background: white; }
   .workspace { min-height: 0; }
@@ -453,24 +450,6 @@ body:has(.editor[open]) { overflow: hidden; }
   .report-table th, .report-table td { padding: 5px; white-space: normal; font-size: 9px; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; }
-  .account-statement { display: block; page: account-statement; font-size: 11pt; }
-  .account-statement h1 { font-size: 26pt; line-height: 1.2; margin-block: 4pt; }
-  .account-statement h2 { font-size: 14pt; margin: 0 0 6pt; }
-  .statement-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 14pt; border-bottom: 2px solid var(--brand); padding-bottom: 12pt; }
-  .statement-brand { color: var(--brand); font-size: 10pt; font-weight: 800; }
-  .statement-brand [lang="en"] { margin-inline-start: 5pt; }
-  .statement-name { font-size: 15pt; font-weight: 750; overflow-wrap: anywhere; }
-  .statement-date { display: grid; flex: 0 0 auto; gap: 3pt; color: var(--muted); font-size: 9pt; }
-  .statement-summary { padding-block: 13pt 15pt; }
-  .statement-balances { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6pt; }
-  .statement-balances > div { display: flex; justify-content: space-between; align-items: center; gap: 8pt; padding: 6pt 8pt; border: 1px solid var(--border); break-inside: avoid; }
-  .statement-table { table-layout: fixed; font-size: 10pt; line-height: 1.35; }
-  .statement-date-column { width: 20%; }
-  .statement-amount-column { width: 25%; }
-  .statement-table th, .statement-table td { padding: 5pt; overflow-wrap: anywhere; vertical-align: top; }
-  .statement-table th { border-block: 1px solid var(--brand); color: var(--brand); }
-  .statement-description { display: block; margin-top: 2pt; }
-  .statement-description, .statement-scope { color: var(--muted); font-size: 9pt; }
 }
 
 .shipment-exports { padding-block: 10px; border-block: 1px solid var(--border); }

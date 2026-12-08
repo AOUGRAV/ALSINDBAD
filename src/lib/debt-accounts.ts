@@ -8,7 +8,7 @@ export type EntryRevision = Pick<Entry, 'id' | 'revision'>;
 type Balance = Pick<Entry, 'currency' | 'scope' | 'amount'>;
 
 export const debtAccountKey = (party: string) => party.trim().toLowerCase();
-export const movementDirection = (entry: Entry): MovementDirection => entry.kind === 'borrow' || entry.kind === 'collect' ? 'take' : 'give';
+export const movementDirection = (entry: Pick<Entry, 'kind'>): MovementDirection => entry.kind === 'borrow' || entry.kind === 'collect' ? 'take' : 'give';
 
 function paymentTotals(entries: Entry[]) {
   const amounts = new Map<string, number>();
