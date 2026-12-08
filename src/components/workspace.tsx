@@ -35,8 +35,8 @@ const languageKey = 'alsindbad.language';
 
 function Brand() {
   return <div className="brand">
-    <span className="brand-logo"><img src="/brand/alsindbad-logo.svg" width={721} height={731} alt="" /></span>
-    <div><strong lang="ar">السندباد</strong><small lang="en">ALSINDBAD</small></div>
+    <span className="brand-logo"><img src="/brand/alsindbad-wordmark.png" width={1774} height={887} alt="" /></span>
+    <strong lang="ar">السندباد</strong>
   </div>;
 }
 

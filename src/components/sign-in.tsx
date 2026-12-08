@@ -18,7 +18,7 @@ export function SignIn({ lang, ready, configured, busy, error, submit, switchLan
     </header>
     <div className="gate-lines" aria-hidden="true"><div className="gate-line gate-line-first" /><div className="gate-line gate-line-second" /></div>
     <section className="gate-card" aria-labelledby="sign-in-title">
-      <div className="gate-brand"><span className="brand-logo"><img src="/brand/alsindbad-logo.svg" width={721} height={731} alt={t('شعار السندباد', 'ALSINDBAD logo')} /></span></div>
+      <div className="gate-brand"><span className="brand-logo"><img src="/brand/alsindbad-wordmark.png" width={1774} height={887} alt={t('شعار السندباد', 'ALSINDBAD logo')} /></span></div>
       <div className="gate-entry">
       <h1 id="sign-in-title">{!ready ? t('جارٍ التحميل…', 'Loading…') : configured ? t('تسجيل الدخول', 'Sign in') : t('مساحة عمل خاصة', 'Private workspace')}</h1>
       {ready && (configured ? <form className="login-form" onSubmit={submit} aria-label={t('تسجيل الدخول', 'Sign in')}>
