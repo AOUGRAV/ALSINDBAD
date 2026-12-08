@@ -17,7 +17,7 @@ import { Reports } from './reports';
 import { CashTransferEditor, Custody, CustodyExclusionEditor, InvoicePaymentEditor } from './custody';
 import { SignIn } from './sign-in';
 import { OwnerAccountDialog } from './owner-account';
-import { emailForLogin } from '../../supabase/functions/owner-account/login';
+import { emailForLogin, normalizeOwnerPin, normalizeUsername } from '../../supabase/functions/owner-account/login';
 
 const Pricing = dynamic(() => import('./pricing').then(module => module.Pricing));
 
@@ -135,10 +135,21 @@ export default function Workspace() {
     setBusy(true);
     const form = new FormData(event.currentTarget);
     try {
-      const email = emailForLogin(String(form.get('identifier') ?? ''));
-      const credentialsError = t('تعذر تسجيل الدخول. تحقق من اسم المستخدم أو البريد وكلمة المرور.', 'Sign-in failed. Check your username or email and password.');
+      const identifier = String(form.get('identifier') ?? '');
+      const password = String(form.get('password') ?? '');
+      const email = emailForLogin(identifier);
+      const credentialsError = t('تعذر تسجيل الدخول. تحقق من بيانات الدخول.', 'Sign-in failed. Check your credentials.');
       if (!email) { setError(credentialsError); return; }
-      const { error: problem } = await supabase().auth.signInWithPassword({ email, password: String(form.get('password')) });
+      const username = normalizeUsername(identifier);
+      const pin = username && normalizeOwnerPin(password);
+      if (pin) {
+        const { data, error: pinProblem } = await supabase().functions.invoke<{ access_token: string; refresh_token: string }>('owner-pin-login', { body: { username, pin } });
+        if (pinProblem || !data?.access_token || !data.refresh_token) { setError(credentialsError); return; }
+        const { error: sessionProblem } = await supabase().auth.setSession(data);
+        if (sessionProblem) setError(credentialsError);
+        return;
+      }
+      const { error: problem } = await supabase().auth.signInWithPassword({ email, password });
       if (problem) setError(credentialsError);
     } catch (problem) { setError(errorMessage(problem)); }
     finally { setBusy(false); }

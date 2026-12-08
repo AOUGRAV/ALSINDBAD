@@ -58,7 +58,7 @@ export function OwnerAccountDialog({ lang, close }: { lang: Lang; close: () => v
   }
 
   const message = error === 'taken' ? t('اسم المستخدم مستخدم. اختر اسمًا ثانيًا.', 'This username is taken. Choose another.')
-    : error === 'password' || error === 'input' ? t('تحقق من اسم المستخدم واختر كلمة مرور من ١٠ أحرف أو أكثر.', 'Check the username and choose a password of at least 10 characters.')
+    : error === 'password' || error === 'input' ? t('تحقق من اليوزر وأدخل ٤ أرقام أو كلمة مرور من ١٠ خانات فأكثر.', 'Check the username and enter a four-digit PIN or a password of at least 10 characters.')
     : error === 'conflict' ? t('تغيّر الحساب. اقفل النافذة وافتحها من جديد.', 'The account changed. Close and reopen this window.')
     : error ? t('تعذّر الوصول لحساب المالك. حاول مرة أخرى.', 'Could not access the owner account. Try again.') : '';
 
@@ -75,16 +75,18 @@ export function OwnerAccountDialog({ lang, close }: { lang: Lang; close: () => v
           <input name="username" type="text" dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false}
             key={username ?? 'new'} defaultValue={username ?? 'owner'} readOnly={Boolean(username)} pattern={'[A-Za-z0-9][A-Za-z0-9_\\-]{2,31}'} maxLength={32} required />
         </Field>
-        <Field title={username ? t('كلمة المرور الجديدة', 'New password') : t('كلمة المرور', 'Password')} wide>
-          <input name="password" type="password" dir="ltr" autoComplete="new-password" minLength={10} maxLength={72} placeholder={t('١٠ أحرف على الأقل', 'At least 10 characters')} required />
+        <Field title={t('الرمز أو كلمة المرور', 'PIN or password')} wide>
+          <input name="password" type="password" dir="ltr" autoComplete="new-password" maxLength={72}
+            pattern="[0-9٠-٩۰-۹]{4}|.{10,72}" title={t('٤ أرقام أو كلمة مرور من ١٠ خانات فأكثر', 'Four digits or a password of at least 10 characters')}
+            placeholder={t('٤ أرقام أو كلمة مرور أطول', 'Four digits or a longer password')} required />
         </Field>
       </fieldset>}
       {message && <p className="error-box" role="alert">{message}</p>}
-      {status && <p role="status" className="form-note">{status === 'created' ? t('الحساب جاهز. يقدر المالك يدخل باسم المستخدم وكلمة المرور.', 'The account is ready. The owner can sign in with the username and password.')
-        : t('تم تحديث كلمة المرور.', 'Password updated.')}</p>}
+      {status && <p role="status" className="form-note">{status === 'created' ? t('الحساب جاهز. يقدر المالك يدخل باليوزر والرمز أو كلمة المرور.', 'The account is ready. The owner can sign in with the username and PIN or password.')
+        : t('تم تحديث بيانات الدخول.', 'Sign-in credentials updated.')}</p>}
       <footer className="dialog-actions">
         <button type="button" className="btn secondary" disabled={busy} onClick={close}>{t('إغلاق', 'Close')}</button>
-        {!loading && error !== 'load' && <button className="btn primary" type="submit" disabled={busy}><Check size={17} />{busy ? t('جارٍ الحفظ…', 'Saving…') : username ? t('تغيير كلمة المرور', 'Change password') : t('إنشاء حساب المالك', 'Create owner account')}</button>}
+        {!loading && error !== 'load' && <button className="btn primary" type="submit" disabled={busy}><Check size={17} />{busy ? t('جارٍ الحفظ…', 'Saving…') : username ? t('تغيير بيانات الدخول', 'Change sign-in credentials') : t('إنشاء حساب المالك', 'Create owner account')}</button>}
       </footer>
     </form>
   </dialog>;

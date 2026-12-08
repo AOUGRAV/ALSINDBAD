@@ -23,7 +23,7 @@ export function SignIn({ lang, ready, configured, busy, error, submit, switchLan
       <h1 id="sign-in-title">{!ready ? t('جارٍ التحميل…', 'Loading…') : configured ? t('تسجيل الدخول', 'Sign in') : t('مساحة عمل خاصة', 'Private workspace')}</h1>
       {ready && (configured ? <form className="login-form" onSubmit={submit} aria-label={t('تسجيل الدخول', 'Sign in')}>
         <label className="field"><span>{t('اسم المستخدم أو البريد الإلكتروني', 'Username or email')}</span><input type="text" dir="ltr" name="identifier" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder={t('اسم المستخدم أو البريد', 'Username or email')} maxLength={255} required /></label>
-        <div className="field"><label htmlFor="login-password">{t('كلمة المرور', 'Password')}</label><span className="login-password">
+        <div className="field"><label htmlFor="login-password">{t('الرمز أو كلمة المرور', 'PIN or password')}</label><span className="login-password">
           <input id="login-password" type={showPassword ? 'text' : 'password'} name="password" autoComplete="current-password" placeholder="••••••••" required />
           <button className="login-password-toggle" type="button" aria-label={showPassword ? t('إخفاء كلمة المرور', 'Hide password') : t('إظهار كلمة المرور', 'Show password')}
             aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>

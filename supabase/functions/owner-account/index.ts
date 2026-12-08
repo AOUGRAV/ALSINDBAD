@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
-import { emailForLogin, normalizeUsername } from './login.ts';
+import { emailForLogin, normalizeOwnerPin, normalizeUsername } from './login.ts';
+import { pinPassword } from './pin-password.ts';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -31,17 +32,22 @@ Deno.serve(async (request: Request) => {
   const body = await request.json().catch(() => null);
   if (body?.action !== 'status' && body?.action !== 'save') return fail('input', 400);
   const access = client.from('workspace_owner_access');
-  const { data: existing, error: lookupProblem } = await access.select('viewer_id, username').eq('workspace_id', user.id).maybeSingle();
+  const { data: existing, error: lookupProblem } = await access.select('viewer_id, username, pin_key').eq('workspace_id', user.id).maybeSingle();
   if (lookupProblem) return fail('server', 503);
   if (body.action === 'status') return json({ username: existing?.username ?? null });
 
   const username = existing?.username ?? (typeof body.username === 'string' ? normalizeUsername(body.username) : null);
-  const password = body.password;
-  if (!username || typeof password !== 'string' || password.length < 10 || new TextEncoder().encode(password).length > 72) return fail('input', 400);
+  if (!username || typeof body.password !== 'string') return fail('input', 400);
+  const pin = normalizeOwnerPin(body.password);
+  if (!pin && (body.password.length < 10 || new TextEncoder().encode(body.password).length > 72)) return fail('input', 400);
+  const pinKey = existing?.pin_key ?? (crypto.randomUUID() + crypto.randomUUID());
+  const password = pin ? await pinPassword(pin, pinKey) : body.password;
 
   if (existing) {
     const { error } = await client.auth.admin.updateUserById(existing.viewer_id, { password });
     if (error) return fail(error.status === 422 || error.status === 400 ? 'password' : 'server', error.status === 422 || error.status === 400 ? 400 : 503);
+    const { error: resetProblem } = await access.update({ pin_attempts: 0, pin_window_started_at: null }).eq('workspace_id', user.id);
+    if (resetProblem) return fail('server', 503);
     return json({ username });
   }
 
@@ -51,7 +57,7 @@ Deno.serve(async (request: Request) => {
     return fail(error?.status === 422 || error?.status === 400 ? 'password' : 'server', error?.status === 422 || error?.status === 400 ? 400 : 503);
   }
 
-  const { error: linkProblem } = await access.insert({ workspace_id: user.id, viewer_id: data.user.id, username });
+  const { error: linkProblem } = await access.insert({ workspace_id: user.id, viewer_id: data.user.id, username, pin_key: pinKey });
   if (linkProblem) {
     const { data: linked, error: verifyProblem } = await access.select('viewer_id').eq('viewer_id', data.user.id).maybeSingle();
     if (linked) return json({ username });

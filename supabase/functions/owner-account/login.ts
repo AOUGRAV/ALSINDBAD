@@ -9,3 +9,8 @@ export function emailForLogin(value: string) {
   const username = normalizeUsername(identifier);
   return username ? `${username}@alsindbad-login.invalid` : null;
 }
+
+export function normalizeOwnerPin(value: string) {
+  const pin = value.trim().replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) - (digit <= '٩' ? 0x660 : 0x6f0)));
+  return /^\d{4}$/.test(pin) ? pin : null;
+}
