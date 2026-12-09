@@ -2,9 +2,29 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sampleData } from './fixtures';
 import { cashAmount, preparePurchaseInvoice } from '../src/lib/domain';
-import { accountStatementReport, containerReport, custodyReport, type StatementMovement } from '../src/lib/detail-reports';
+import { accountStatementReport, containerReport, custodyReport, personCustodyReport, type StatementMovement } from '../src/lib/detail-reports';
 import { containerCost } from '../src/lib/manifest';
 import { custodyLedger, custodyPeriod } from '../src/lib/custody';
+
+test('a person custody statement reconciles both exports, preserves original amounts, and excludes other funds', () => {
+  const common = { ...sampleData().entries[0], date: '2026-12-06', created_at: '2026-12-06T12:00:00Z', custody_fund_id: 'fund' };
+  const funding = { ...common, id: 'funding', kind: 'funding' as const, amount: 1_700_000, paid: 1_700_000 };
+  const expense = { ...common, id: 'expense', date: '2026-12-07', kind: 'expense' as const, currency: 'GBP' as const,
+    amount: 300_000, paid: 300_000, rate: 5, notes: 'ملاحظة المصروف' };
+  const entries = [expense, funding, { ...expense, id: 'voided', voided_at: '2026-12-08' }, { ...expense, id: 'other', custody_fund_id: 'other' }];
+  const fund = { id: 'fund', person: 'خالد', purpose: 'إقامة / تأمينات', revision: 1 };
+  const excel = personCustodyReport(entries, fund, 'ar', 'excel');
+  const pdf = personCustodyReport(entries, fund, 'ar', 'pdf');
+  assert.deepEqual(excel.summary.rows.map(row => row.slice(1)), [[17000, 3400], [-15000, -3000], [2000, 400]]);
+  assert.deepEqual(pdf.summary.rows, excel.summary.rows);
+  const rows = excel.tables[0].rows;
+  assert.equal(rows.length, 2);
+  assert.match(String(rows[1][1]), /3,000\.00 GBP\nملاحظة المصروف/);
+  assert.deepEqual(rows.map(row => row.slice(2)), [['', '', 17000, 3400, 17000, 3400], [-15000, -3000, '', '', 2000, 400]]);
+  assert.deepEqual(pdf.tables[0].rows[1].slice(2), ['-15,000.00 SAR\n-3,000.00 GBP', '', '2,000.00 SAR\n400.00 GBP']);
+  assert.equal(excel.tables[0].columns[2].format, 'signed-money');
+  assert.equal(excel.filename, 'خالد - إقامة - تأمينات - كشف عهدة');
+});
 
 test('account statements use the party name and separate signed debits from credits in date order', () => {
   const common = { currency: 'SAR', scope: 'business', date: '2026-12-06', created_at: '2026-12-06T13:00:00Z', opening: false } as const;

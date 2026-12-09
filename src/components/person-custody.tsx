@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Ban, Check, Download, Pencil, Plus, X } from 'lucide-react';
 import { custodyFundBalance } from '@/lib/custody';
+import { personCustodyReport } from '@/lib/detail-reports';
 import type { CustodyFund, Dataset, Lang } from '@/lib/domain';
 import { Field, errorMessage, translate, type Editor, type RecordChange } from './forms';
 import { MoneyAmount } from './money-amount';
@@ -13,6 +14,8 @@ export function PersonCustody({ data, lang, selected, select, edit, onReceipt }:
   edit: (next: Editor) => void; onReceipt: (path: string) => void;
 }) {
   const t = translate(lang);
+  const [exporting, setExporting] = useState<'excel' | 'pdf' | null>(null);
+  const [exportError, setExportError] = useState<{ id: string; message: string } | null>(null);
   const funds = data.custody_funds ?? [];
   const fund = funds.find(row => row.id === selected);
   if (!fund) return !funds.length ? <section className="panel"><Empty>{t('لا توجد عهد لدى أشخاص.', 'There are no funds held by others.')}</Empty></section> :
@@ -26,6 +29,18 @@ export function PersonCustody({ data, lang, selected, select, edit, onReceipt }:
   const { rows, received, spent, remaining } = custodyFundBalance(data.entries, fund.id);
   rows.sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   const metrics = [[t('إجمالي المستلم', 'Total received'), received], [t('إجمالي المصروف', 'Total spent'), spent], [t('المتبقي', 'Remaining'), remaining]] as const;
+
+  async function exportFund(target: CustodyFund, format: 'excel' | 'pdf') {
+    if (exporting) return;
+    setExporting(format);
+    setExportError(null);
+    try {
+      const report = personCustodyReport(data.entries, target, lang, format);
+      const { downloadReportExcel, downloadReportPdf } = await import('@/lib/download-report');
+      await (format === 'excel' ? downloadReportExcel(report) : downloadReportPdf(report, 'portrait'));
+    } catch (problem) { setExportError({ id: target.id, message: errorMessage(problem) }); }
+    finally { setExporting(null); }
+  }
 
   return <section className="panel record-card shipment-detail">
     <button className="btn secondary" onClick={() => select(null)}><ArrowLeft className="shipment-back" size={15} />{t('كل العهد', 'All custody funds')}</button>
@@ -43,6 +58,13 @@ export function PersonCustody({ data, lang, selected, select, edit, onReceipt }:
       <div className="metric-top"><span>{label}</span></div>
       <div className="metric-value"><MoneyAmount amount={value} lang={lang} /></div>
     </article>)}</div>
+    <div className="actions" aria-label={t('تصدير كشف العهدة', 'Export custody statement')} role="group">
+      <button className="btn secondary" disabled={Boolean(exporting)} onClick={() => exportFund(fund, 'excel')}><Download size={16} />
+        {exporting === 'excel' ? t('جارٍ تجهيز Excel…', 'Preparing Excel…') : t('تصدير Excel', 'Export Excel')}</button>
+      <button className="btn secondary" disabled={Boolean(exporting)} onClick={() => exportFund(fund, 'pdf')}><Download size={16} />
+        {exporting === 'pdf' ? t('جارٍ تجهيز PDF…', 'Preparing PDF…') : t('تصدير PDF', 'Export PDF')}</button>
+    </div>
+    {exportError?.id === fund.id && <p role="alert" className="error-box">{exportError.message}</p>}
     <h3>{t('حركات العهدة', 'Fund movements')}</h3>
     {!rows.length && <Empty>{t('لا توجد حركات لهذه العهدة.', 'This fund has no movements.')}</Empty>}
     <div className="custody-list">{rows.map(row => <article className="custody-row custody-transfer" key={row.id}>

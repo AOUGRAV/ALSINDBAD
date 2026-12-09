@@ -1,18 +1,55 @@
-import { baseAmount, containerStatusLabels, kindLabels, today, type Container, type Dataset, type Entry, type Lang } from './domain';
+import { baseAmount, containerStatusLabels, kindLabels, today, type Container, type CustodyFund, type Dataset, type Entry, type Lang } from './domain';
 import { containerCost } from './manifest';
-import { cashAccount, custodyLedger, custodyPeriod } from './custody';
+import { cashAccount, custodyFundBalance, custodyLedger, custodyPeriod } from './custody';
 import { movementDirection } from './debt-accounts';
 import { poundsFromRiyals } from './pounds';
 
 export type ExportCell = string | number;
-export type ExportColumn = { title: string; width: number; format?: 'money' | 'quantity'; direction?: 'rtl' | 'ltr' };
+export type ExportColumn = { title: string; width: number; format?: 'money' | 'signed-money' | 'quantity'; direction?: 'rtl' | 'ltr' };
 export type ExportTable = { title: string; columns: ExportColumn[]; rows: ExportCell[][] };
-export type DetailReport = { title: string; subtitle: string; filename: string; lang: Lang; summary: ExportTable; tables: ExportTable[] };
+export type DetailReport = { title: string; subtitle: string; filename: string; lang: Lang; summary: ExportTable; tables: ExportTable[]; pdfCellPadding?: number };
 const money = (amount: number) => amount / 100;
 const gbp = (amount: number) => money(poundsFromRiyals(amount));
 const textColumn = (title: string, width = 24): ExportColumn => ({ title, width });
 const amountColumn = (title: string): ExportColumn => ({ title, width: 19, format: 'money' });
 const safeName = (name: string) => name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 100);
+
+export function personCustodyReport(entries: Entry[], fund: CustodyFund, lang: Lang, format: 'excel' | 'pdf'): DetailReport {
+  const t = (ar: string, en: string) => lang === 'ar' ? ar : en;
+  const { rows, received, spent, remaining } = custodyFundBalance(entries, fund.id);
+  rows.sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  const signed = (title: string): ExportColumn => ({ title, width: 20, format: 'signed-money' });
+  const decimals = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pairedColumns = (title: string) => format === 'pdf' ? [signed(title)] : [signed(`${title} (SAR)`), signed(`${title} (GBP)`)];
+  function pairedAmounts(amount: number | null): ExportCell[] {
+    if (format === 'excel') return amount === null ? ['', ''] : [money(amount), gbp(amount)];
+    return [amount === null ? '' : `${decimals.format(money(amount))} SAR\n${decimals.format(gbp(amount))} GBP`];
+  }
+  const method = (value: Entry['method']) => value === 'cash' ? t('نقدًا', 'Cash') : value === 'card' ? t('بطاقة', 'Card') : t('تحويل بنكي', 'Bank transfer');
+  const title = t('كشف عهدة', 'Custody statement');
+  let balance = 0;
+  return {
+    title: `${title} - ${fund.person}`,
+    subtitle: `${fund.purpose} · ${t('تاريخ الإصدار', 'Issued on')} ${today()}`,
+    filename: safeName(`${fund.person} - ${fund.purpose} - ${title}`), lang, pdfCellPadding: 1.85,
+    summary: { title: t('ملخص العهدة', 'Fund summary'), columns: [textColumn(t('البند', 'Item'), 42), signed('SAR'), signed('GBP')], rows: [
+      [t('إجمالي المستلم', 'Total received'), money(received), gbp(received)],
+      [t('إجمالي المصروف', 'Total spent'), spent ? -money(spent) : 0, gbp(-spent)],
+      [t('المتبقي', 'Remaining'), money(remaining), gbp(remaining)],
+    ] },
+    tables: [{ title: t('حركات العهدة', 'Fund movements'), columns: [
+      { ...textColumn(t('التاريخ', 'Date'), 15), direction: 'ltr' }, textColumn(t('البيان', 'Description'), 42),
+      ...pairedColumns(t('مدين', 'Debit')), ...pairedColumns(t('دائن', 'Credit')), ...pairedColumns(t('الرصيد', 'Balance')),
+    ], rows: rows.map(row => {
+      const incoming = row.kind === 'funding';
+      const amount = baseAmount(row, row.paid);
+      balance += incoming ? amount : -amount;
+      const detail = [row.description, [row.party, incoming ? '' : row.category, method(row.method)].filter(Boolean).join(' · '),
+        row.currency !== 'SAR' && `${decimals.format(money(row.paid))} ${row.currency}`, row.notes].filter(Boolean).join('\n');
+      return [row.date, detail, ...pairedAmounts(incoming ? null : -amount), ...pairedAmounts(incoming ? amount : null), ...pairedAmounts(balance)];
+    }) }],
+  };
+}
 
 type StatementAmount = Pick<Entry, 'amount' | 'currency' | 'scope'>;
 export type StatementMovement = StatementAmount & Pick<Entry, 'date' | 'created_at' | 'description' | 'notes' | 'kind' | 'opening'> & { label: string };

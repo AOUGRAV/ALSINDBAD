@@ -19,6 +19,7 @@ export async function reportWorkbook(report: DetailReport) {
   workbook.created = new Date();
   for (const table of [report.summary, ...report.tables]) {
     const count = table.columns.length;
+    const totalColumnWidth = table.columns.reduce((sum, column) => sum + column.width, 0);
     const sheet = workbook.addWorksheet(table.title.slice(0, 31), {
       views: [{ rightToLeft: report.lang === 'ar', state: 'frozen', ySplit: 5 }],
       pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:5',
@@ -27,10 +28,10 @@ export async function reportWorkbook(report: DetailReport) {
     sheet.columns = table.columns.map(column => ({ width: column.width }));
     sheet.mergeCells(1, 1, 1, count);
     sheet.getCell(1, 1).value = 'ALSINDBAD  |  ' + report.title;
-    sheet.getRow(1).height = 38;
+    sheet.getRow(1).height = Math.max(38, Math.ceil((report.title.length + 13) / (totalColumnWidth * .57)) * 22);
     sheet.mergeCells(2, 1, 2, count);
     sheet.getCell(2, 1).value = report.subtitle;
-    sheet.getRow(2).height = 30;
+    sheet.getRow(2).height = Math.max(30, Math.ceil(report.subtitle.length / (totalColumnWidth * .8)) * 16);
     sheet.mergeCells(3, 1, 3, count);
     sheet.getCell(3, 1).value = '1 GBP = 5 SAR';
     sheet.getRow(3).height = 26;
@@ -48,14 +49,17 @@ export async function reportWorkbook(report: DetailReport) {
     for (const [index, values] of table.rows.entries()) {
       const row = sheet.addRow(values);
       const lines = Math.max(...values.map((value, column) => typeof value === 'string' ? value.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / (table.columns[column].width * .8))), 0) : 1));
-      row.height = Math.max(31, lines * 16 + 10);
+      row.height = Math.min(409, Math.max(31, lines * 16 + 10));
       row.eachCell({ includeEmpty: true }, (cell, column) => {
-        cell.font = { name: 'Arial', size: 11, color: { argb: 'FF303436' } };
+        const format = table.columns[column - 1]?.format;
+        if (format === 'signed-money' && cell.value === '') cell.value = null;
+        const negative = format === 'signed-money' && typeof cell.value === 'number' && cell.value < 0;
+        cell.font = { name: 'Arial', size: 11, color: { argb: negative ? 'FFA02124' : 'FF303436' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: index % 2 ? 'FFF4F2ED' : 'FFFFFFFF' } };
         const direction = table.columns[column - 1]?.direction;
         cell.alignment = { vertical: 'middle', horizontal: typeof cell.value === 'number' ? 'right' : direction === 'ltr' ? 'left' : report.lang === 'ar' ? 'right' : 'left', readingOrder: direction, wrapText: true };
-        const format = table.columns[column - 1]?.format;
-        if (format) cell.numFmt = format === 'quantity' ? '#,##0.###;[Red](#,##0.###);"—"' : '#,##0.00;[Red](#,##0.00);"—"';
+        if (format) cell.numFmt = format === 'quantity' ? '#,##0.###;[Red](#,##0.###);"—"'
+          : format === 'signed-money' ? '#,##0.00;[Red]-#,##0.00;0.00' : '#,##0.00;[Red](#,##0.00);"—"';
         cell.border = { bottom: { style: 'hair', color: { argb: 'FFE3E0D9' } } };
       });
     }
@@ -123,21 +127,26 @@ export async function reportPdf(report: DetailReport, orientation: 'landscape' |
       doc.text(data.title, leadingEdge, y, { align });
     }
     const columns = rtl ? [...data.columns].reverse() : data.columns;
-    const formatted = data.rows.map(row => row.map((value, index) => typeof value === 'number' ? new Intl.NumberFormat('en-GB', {
-      minimumFractionDigits: data.columns[index].format === 'money' ? 2 : 0,
-      maximumFractionDigits: data.columns[index].format === 'quantity' ? 3 : 2,
-    }).format(value) : value));
+    const formatted = data.rows.map(row => row.map((value, index) => {
+      if (typeof value !== 'number') return value;
+      const format = data.columns[index].format;
+      return new Intl.NumberFormat('en-GB', {
+        minimumFractionDigits: format === 'money' || format === 'signed-money' ? 2 : 0,
+        maximumFractionDigits: format === 'quantity' ? 3 : 2,
+      }).format(value);
+    }));
     const rows = formatted.map(row => rtl ? [...row].reverse() : row);
     autoTable(doc, {
       startY: y + (data.title ? 4 : 0), margin: { top: headerHeight + 7, bottom: 18, left: margin, right: margin }, theme: 'plain',
       head: [columns.map(column => column.title)], body: rows.length ? rows : [columns.map((_, i) => i === 0 ? rtl ? 'لا توجد سجلات' : 'No records' : '')],
-      styles: { font: 'Amiri', fontSize: 10, cellPadding: 2.5, valign: 'middle', halign: rtl ? 'right' : 'left', overflow: 'linebreak', lineColor: '#E3E0D9', lineWidth: { bottom: .15 } },
+      styles: { font: 'Amiri', fontSize: 10, cellPadding: report.pdfCellPadding ?? 2.5, valign: 'middle', halign: rtl ? 'right' : 'left', overflow: 'linebreak', lineColor: '#E3E0D9', lineWidth: { bottom: .15 } },
       headStyles: { font: 'Amiri', fontStyle: 'bold', fillColor: '#303436', textColor: '#FFFFFF', fontSize: 10 },
       alternateRowStyles: { fillColor: '#F4F2ED' },
       columnStyles: Object.fromEntries(columns.map((column, index) => [index, { cellWidth: textWidth * column.width / columns.reduce((sum, col) => sum + col.width, 0), halign: column.format ? 'right' : column.direction === 'ltr' ? 'left' : align }])),
       rowPageBreak: 'avoid',
       didParseCell: ({ cell, column, section }) => {
-        if (section === 'body' && columns[column.index]?.format === 'money' && /^-\d/.test(cell.text[0] ?? '')) {
+        const format = columns[column.index]?.format;
+        if (section === 'body' && (format === 'money' || format === 'signed-money') && /^-\d/.test(cell.text[0] ?? '')) {
           cell.styles.textColor = '#A02124';
         }
         // AutoTable defaults to an LTR paragraph. Use logical RTL input for
