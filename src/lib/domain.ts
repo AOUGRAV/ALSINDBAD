@@ -18,6 +18,7 @@ export const entrySchema = z.object({
   notes: z.string().trim().max(2000).nullish(),
   paid_outside_custody: z.boolean().nullish(),
   custody_excluded: z.boolean().nullish(),
+  custody_fund_id: z.uuid().nullish(),
   invoice_vat_percent: z.union([z.literal(0), z.literal(invoiceVatPercent)]).nullish(),
   scope: z.enum(['business', 'personal']), currency: z.enum(currencies),
   amount: z.number().int().positive().max(100_000_000_000),
@@ -45,6 +46,7 @@ export const entrySchema = z.object({
   } else if (v.product_id || v.quantity || v.invoice_number || v.invoice_items) issue('بنود الفاتورة خاصة بالمشتريات / Invoice items are only for purchases');
   if (['collect', 'repay'].includes(v.kind) !== Boolean(v.settles_id)) issue('اربط السداد بالدين / Link settlement to a debt');
   if (v.container_id && v.kind !== 'expense') issue('اربط الحاوية بمصروف / Only expenses can link to containers');
+  if (v.custody_fund_id && v.kind !== 'funding' && v.kind !== 'expense') issue('اربط العهدة بدفعة أو مصروف / Only funding and expenses can link to a custody fund');
   if (v.opening && !['borrow', 'lend'].includes(v.kind)) issue('الرصيد الافتتاحي مخصص للديون القائمة / Opening balances apply to existing debts');
 });
 export type Entry = z.infer<typeof entrySchema>;
@@ -68,8 +70,9 @@ export type CashTransfer = {
   id: string; date: string; amount: number; currency: Currency; rate: number;
   from_account: 'cash' | 'bank'; notes: string; created_at: string; revision: number; voided_at: string | null;
 };
+export type CustodyFund = { id: string; person: string; purpose: string; revision: number };
 export type Dataset = { entries: Entry[]; products: Product[]; containers: Container[]; loads: Load[]; invoice_loads: InvoiceLoad[]; history: EntryHistory[];
-  account_notes?: AccountNote[]; cash_transfers?: CashTransfer[]; read_only?: boolean };
+  account_notes?: AccountNote[]; cash_transfers?: CashTransfer[]; custody_funds?: CustodyFund[]; read_only?: boolean };
 export const emptyData = (): Dataset => ({ entries: [], products: [], containers: [], loads: [], invoice_loads: [], history: [] });
 export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
 export const minor = (value: string | number) => Math.round(Number(value) * 100);
@@ -88,7 +91,7 @@ export const money = (amount: number, currency: Currency = 'SAR', lang: Lang = '
   new Intl.NumberFormat(lang === 'ar' ? 'ar-SA' : 'en-GB', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount / 100);
 export const cashSign = (kind: Kind) => ['funding', 'borrow', 'collect'].includes(kind) ? 1 : -1;
 export const activeEntries = (entries: Entry[]) => entries.filter(entry => !entry.voided_at);
-export const cashAmount = (entry: Entry, inSar = false) => entry.opening || entry.voided_at || entry.paid_outside_custody || entry.custody_excluded ? 0 :
+export const cashAmount = (entry: Entry, inSar = false) => entry.opening || entry.voided_at || entry.paid_outside_custody || entry.custody_excluded || entry.custody_fund_id ? 0 :
   cashSign(entry.kind) * (inSar ? baseAmount(entry, entry.paid) : entry.paid);
 export const debtPrincipal = (e: Entry) => e.kind === 'purchase' ? e.amount - e.paid : ['borrow', 'lend'].includes(e.kind) ? e.amount : 0;
 export const debtBalance = (entry: Entry, entries: Entry[]) => entry.voided_at ? 0 : debtPrincipal(entry) -
@@ -101,6 +104,7 @@ export function validateEntry(input: unknown, data: Dataset, original?: Entry): 
   if (!original && data.entries.some(x => x.id === e.id)) throw new Error('العملية مسجلة مسبقًا / Duplicate entry');
   if (e.product_id && !data.products.some(x => x.id === e.product_id)) throw new Error('الصنف غير موجود / Product not found');
   if (e.container_id && !data.containers.some(x => x.id === e.container_id)) throw new Error('الحاوية غير موجودة / Container not found');
+  if (e.custody_fund_id && !data.custody_funds?.some(fund => fund.id === e.custody_fund_id)) throw new Error('العهدة غير موجودة / Custody fund not found');
   if (e.settles_id) {
     const debt = data.entries.find(x => x.id === e.settles_id && !x.voided_at);
     if (!debt || debtPrincipal(debt) === 0) throw new Error('الدين غير موجود / Debt not found');

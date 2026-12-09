@@ -1,4 +1,15 @@
-import { cashAmount, toSar, type CashTransfer, type Entry } from './domain';
+import { baseAmount, cashAmount, toSar, type CashTransfer, type Entry } from './domain';
+
+export function custodyFundBalance(entries: Entry[], fundId: string) {
+  const rows = entries.filter(entry => !entry.voided_at && entry.custody_fund_id === fundId);
+  let received = 0;
+  let spent = 0;
+  for (const row of rows) {
+    if (row.kind === 'funding') received += baseAmount(row, row.paid);
+    if (row.kind === 'expense') spent += baseAmount(row, row.paid);
+  }
+  return { rows, received, spent, remaining: received - spent };
+}
 
 export type CashAccount = 'cash' | 'bank';
 export const cashAccount = (method: Entry['method']): CashAccount => method === 'cash' ? 'cash' : 'bank';

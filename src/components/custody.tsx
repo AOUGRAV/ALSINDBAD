@@ -34,7 +34,7 @@ export function Custody({ data, lang, edit, onReceipt }: {
     } catch (problem) { setExportError(errorMessage(problem)); }
     finally { setExporting(false); }
   }
-  const excludedEntries = data.entries.filter(entry => entry.custody_excluded && !entry.voided_at && (account === 'all' || cashAccount(entry.method) === account) &&
+  const excludedEntries = data.entries.filter(entry => entry.custody_excluded && !entry.custody_fund_id && !entry.voided_at && (account === 'all' || cashAccount(entry.method) === account) &&
     (!from || entry.date >= from) && (!to || entry.date <= to)).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   const metrics = [
     { label: t('إجمالي المستلم', 'Total received'), amount: period.incoming },

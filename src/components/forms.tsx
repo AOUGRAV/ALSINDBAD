@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Check, Paperclip, ScanText, X } from 'lucide-react';
-import { currencies, kinds, kindLabels, debtBalance, inventory, minor, today, toSar, validateEntry, validateLoad, type AccountNote, type CashTransfer, type Container, type ContainerDraft, type Currency, type Dataset, type Entry, type InvoiceLoadDraft, type Kind, type Lang, type LoadDraft } from '@/lib/domain';
+import { currencies, kinds, kindLabels, debtBalance, inventory, minor, today, toSar, validateEntry, validateLoad, type AccountNote, type CashTransfer, type Container, type ContainerDraft, type Currency, type CustodyFund, type Dataset, type Entry, type InvoiceLoadDraft, type Kind, type Lang, type LoadDraft } from '@/lib/domain';
 import { MoneyAmount, PoundEquivalent } from './money-amount';
 import { receiptAccept, receiptExtension } from '@/lib/receipt';
 import { type DebtMovement, type EntryRevision, type MovementAllocation, type MovementDirection } from '@/lib/debt-accounts';
@@ -11,18 +11,20 @@ export const translate = (lang: Lang) => (ar: string, en: string) => lang === 'a
 export const errorMessage = (error: unknown) => error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
 const field = (form: FormData, key: string) => String(form.get(key) ?? '').trim();
 const newRecord = () => ({ id: crypto.randomUUID(), created_at: new Date().toISOString() });
-export type RecordEditor = { type: 'entry'; kind?: Kind; container?: Container; original?: Entry; expenseOnly?: boolean; fundingOnly?: boolean } |
+export type RecordEditor = { type: 'entry'; kind?: Kind; container?: Container; original?: Entry; expenseOnly?: boolean; fundingOnly?: boolean; custodyFundId?: string } |
   { type: 'load'; container: Container } |
   { type: 'history'; original: Entry } | { type: 'void'; original: Entry; debtItem?: 'debt' | 'payment' };
 export type DebtEditor = { type: 'debt'; original?: Entry } | { type: 'settlement'; debt: Entry; original?: Entry } |
   { type: 'movement'; original?: never; party?: string; direction?: MovementDirection; currency?: Currency; scope?: Entry['scope'] };
 export type PurchaseEditor = { type: 'purchase'; original?: Entry };
 export type Editor = RecordEditor | DebtEditor | PurchaseEditor | { type: 'payment-target'; rows: Entry[] } | { type: 'manifest'; container?: Container } | { type: 'transfer'; original?: CashTransfer } |
+  { type: 'custody-fund'; original?: CustodyFund } |
   { type: 'invoice-payment'; original: Entry } | { type: 'custody-exclusion'; original: Entry; excluded: boolean };
 export type RecordChange = { type: 'entry'; value: Entry; receipt?: File; original?: Entry; reason: string; currencyPayments?: EntryRevision[] } |
   { type: 'payment-target'; rows: EntryRevision[]; debtId: string } |
   { type: 'account-note'; value: Pick<AccountNote, 'party_key' | 'notes'>; expected: number } |
   { type: 'transfer'; value: CashTransfer; expected: number; remove?: boolean } |
+  { type: 'custody-fund'; value: Omit<CustodyFund, 'revision'>; expected?: number } |
   { type: 'custody-exclusion'; original: Entry; excluded: boolean } |
   { type: 'movement'; value: DebtMovement; allocations: MovementAllocation[]; receipt?: File } |
   { type: 'manifest'; value: ContainerDraft; lines: InvoiceLoadDraft[]; expected?: number; expenses: import('@/lib/domain').ContainerExpenses } | { type: 'load'; value: LoadDraft } |
@@ -52,6 +54,7 @@ export function EditorDialog({ editor, data, lang, close, save, onReceipt, openP
   const [scope, setScope] = useState<Entry['scope']>(original?.scope ?? debt?.scope ?? 'business');
   const [date, setDate] = useState(original?.date ?? today());
   const [party, setParty] = useState(original?.party ?? '');
+  const [custodyFundId, setCustodyFundId] = useState(original?.custody_fund_id ?? entry?.custodyFundId ?? '');
   const [description, setDescription] = useState(original?.description ?? (debt ? t(...kindLabels[kind]) : ''));
   const [amount, setAmount] = useState(original ? (original.amount / 100).toFixed(2) : '');
   const [paid, setPaid] = useState(original ? (original.paid / 100).toFixed(2) : '');
@@ -132,6 +135,7 @@ export function EditorDialog({ editor, data, lang, close, save, onReceipt, openP
           notes: field(form, 'notes'),
           paid_outside_custody: kind === 'purchase' && field(form, 'payment_source') === 'external',
           custody_excluded: original?.custody_excluded ?? false,
+          custody_fund_id: kind === 'funding' || kind === 'expense' ? field(form, 'custody_fund') || null : null,
           amount: minor(amount), paid: kind === 'purchase' ? minor(field(form, 'paid')) : minor(amount),
           rate: currency === 'SAR' ? 1 : Number(rate), method: field(form, 'method'),
           product_id: kind === 'purchase' ? product?.id ?? null : null,
@@ -223,7 +227,7 @@ export function EditorDialog({ editor, data, lang, close, save, onReceipt, openP
               {kinds.filter(k => k !== 'collect' && k !== 'repay').map(k => <option key={k} value={k}>{t(...kindLabels[k])}</option>)}
             </select></Field>}
           <Field title={t('التاريخ', 'Date')}><input type="date" name="date" value={date} onChange={event => setDate(event.target.value)} min={debt?.date} required /></Field>
-          {!debt && !expenseOnly && <Field title={fundingOnly ? t('استلمت من (اختياري)', 'Received from (optional)') : t('المورد أو الجهة', 'Supplier or party')}><input name="party" value={party} onChange={event => setParty(event.target.value)} maxLength={120} required={!fundingOnly && kind !== 'expense'} /></Field>}
+          {!debt && !expenseOnly && <Field title={fundingOnly ? (custodyFundId ? t('مصدر الدفعة (اختياري)', 'Funding source (optional)') : t('استلمت من (اختياري)', 'Received from (optional)')) : t('المورد أو الجهة', 'Supplier or party')}><input name="party" value={party} onChange={event => setParty(event.target.value)} maxLength={120} required={!fundingOnly && kind !== 'expense'} /></Field>}
           {!debt && !fundingOnly && <Field title={expenseOnly ? t('شخصي أو تجاري', 'Personal or business') : t('نطاق العملية', 'Scope')}><select value={scope} onChange={e => setScope(e.target.value as Entry['scope'])}><option value="business">{t('تجاري', 'Business')}</option><option value="personal">{t('شخصي', 'Personal')}</option></select></Field>}
           {!expenseOnly && !fundingOnly && <Field title={t('الوصف', 'Description')} wide><input name="description" value={description} onChange={event => setDescription(event.target.value)} maxLength={500} required /></Field>}
           {(kind === 'borrow' || kind === 'lend') && <label className="field-wide check-field"><input type="checkbox" name="opening" defaultChecked={original?.opening} />{t('دين سابق قبل بدء التسجيل (دون حركة نقدية)', 'Opening debt (no new cash movement)')}</label>}
@@ -238,6 +242,12 @@ export function EditorDialog({ editor, data, lang, close, save, onReceipt, openP
             {currency === 'SAR' && amount && <PoundEquivalent amount={minor(amount)} lang={lang} />}
           </Field>
           {expenseOnly && <Field title={t('على ماذا صُرف؟', 'What was it spent on?')} wide><input name="description" value={description} onChange={event => setDescription(event.target.value)} maxLength={500} required /></Field>}
+          {(kind === 'funding' || kind === 'expense') && Boolean(data.custody_funds?.length) && <Field title={t('العهدة', 'Custody fund')} wide>
+            <select name="custody_fund" value={custodyFundId} onChange={event => setCustodyFundId(event.target.value)}>
+              <option value="">{t('العهدة الرئيسية', 'Main custody')}</option>
+              {data.custody_funds?.map(fund => <option key={fund.id} value={fund.id}>{fund.person} · {fund.purpose}</option>)}
+            </select>
+          </Field>}
           {kind === 'purchase' && <Field title={t('المبلغ المدفوع', 'Amount paid')}><input name="paid" value={paid} onChange={e => setPaid(e.target.value)} type="number" inputMode="decimal" min="0" max={amount || undefined} step="0.01" required />
             {currency === 'SAR' && paid && <PoundEquivalent amount={minor(paid)} lang={lang} />}
           </Field>}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { custodyLedger, custodyPeriod } from '../src/lib/custody';
+import { custodyFundBalance, custodyLedger, custodyPeriod } from '../src/lib/custody';
 import { debtPrincipal, entrySchema, summary, type CashTransfer, type Entry } from '../src/lib/domain';
 import { sampleData } from './fixtures';
 import { debtAccounts } from '../src/lib/debt-accounts';
@@ -8,6 +8,23 @@ import { debtAccounts } from '../src/lib/debt-accounts';
 const template = sampleData().entries[0];
 const entry = (id: string, amount: number, changes: Partial<Entry> = {}): Entry => ({
   ...template, id, date: '2026-11-01', created_at: id, amount, paid: amount, method: 'cash', ...changes,
+});
+
+test('separate funds reconcile funding and expenses without changing the main custody balance', () => {
+  const residence = [970000, 65000, 76300, 100000, 14375, 20000, 230000, 5750, 25000, 40000];
+  const insurance = [200000, 100000, 86000, 100000, 86000, 100000, 86000, 100000, 86000];
+  const entries = [entry('main', 100_000), entry('r1', 1_700_000, { custody_fund_id: 'residence' }),
+    entry('i1', 760_000, { custody_fund_id: 'insurance' }), entry('i2', 800_000, { custody_fund_id: 'insurance' }),
+    ...residence.map((amount, i) => entry(`r${i + 2}`, amount, { kind: 'expense', custody_fund_id: 'residence' })),
+    ...insurance.map((amount, i) => entry(`i${i + 3}`, amount, { kind: 'expense', custody_fund_id: 'insurance' })),
+    entry('voided', 51200, { kind: 'expense', custody_fund_id: 'residence', voided_at: '2026-11-24' }),
+  ];
+  const first = custodyFundBalance(entries, 'residence');
+  const second = custodyFundBalance(entries, 'insurance');
+  assert.deepEqual([first.received, first.spent, first.remaining], [1_700_000, 1_546_425, 153_575]);
+  assert.deepEqual([second.received, second.spent, second.remaining], [1_560_000, 944_000, 616_000]);
+  assert.equal(custodyPeriod(custodyLedger(entries)).remaining, 100_000);
+  assert.equal(summary(entries).expenses, 2_490_425);
 });
 
 test('new owner funds accumulate and only actual payments leave the running balance', () => {

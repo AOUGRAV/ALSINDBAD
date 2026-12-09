@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { type AccountNote, type CashTransfer, type Dataset, type Entry, type Container, type ContainerDraft, type ContainerExpenses, type InvoiceLoadDraft, type LoadDraft } from './domain';
+import { type AccountNote, type CashTransfer, type CustodyFund, type Dataset, type Entry, type Container, type ContainerDraft, type ContainerExpenses, type InvoiceLoadDraft, type LoadDraft } from './domain';
 import { receiptExtension } from './receipt';
 import { type DebtMovement, type EntryRevision, type MovementAllocation } from './debt-accounts';
 import { downloadBlob } from './download-report';
@@ -37,6 +37,22 @@ export async function saveAccountNote(value: Pick<AccountNote, 'party_key' | 'no
 export async function saveCashTransfer(value: CashTransfer, expected: number, remove = false) {
   const { error } = await supabase().rpc('save_cash_transfer', { payload: value, expected, remove });
   if (error) throw error;
+}
+export async function saveCustodyFund(value: Omit<CustodyFund, 'revision'>, expected?: number) {
+  const table = supabase().from('custody_funds');
+  if (expected === undefined) {
+    const { error } = await table.insert(value);
+    if (!error) return;
+    if (error.code === '23505') {
+      const { data } = await table.select('person,purpose').eq('id', value.id).maybeSingle();
+      if (data?.person === value.person && data.purpose === value.purpose) return;
+    }
+    throw error;
+  }
+  const { data, error } = await table.update({ person: value.person, purpose: value.purpose, revision: expected + 1 })
+    .eq('id', value.id).eq('revision', expected).select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('تغيّرت العهدة. حدّث البيانات قبل التعديل / This custody fund changed. Refresh before editing.');
 }
 export async function setCustodyExclusion(original: Entry, excluded: boolean) {
   const { error } = await supabase().rpc('set_entry_custody_exclusion', { target: original.id, expected: original.revision, excluded });

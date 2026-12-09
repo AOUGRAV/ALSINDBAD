@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { Calculator, ChartNoAxesCombined, CircleDollarSign, ClipboardList, Globe2, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, RefreshCw, Ship, ShoppingBag, UserRound, Wallet, X } from 'lucide-react';
 import { activeEntries, emptyData, type Container, type Dataset, type Lang } from '@/lib/domain';
 import { debtAccounts, debtAccountKey } from '@/lib/debt-accounts';
-import { advanceContainer, configured, correctDebtCurrency, downloadReceipt, loadData, reassignDebtPayment, reviseEntry, saveAccountNote, saveCashTransfer, saveContainerManifest, saveDebtMovement, saveEntry, saveLoad, setCustodyExclusion, supabase, uploadReceipt, WorkspaceAccessError } from '@/lib/storage';
+import { advanceContainer, configured, correctDebtCurrency, downloadReceipt, loadData, reassignDebtPayment, reviseEntry, saveAccountNote, saveCashTransfer, saveContainerManifest, saveCustodyFund, saveDebtMovement, saveEntry, saveLoad, setCustodyExclusion, supabase, uploadReceipt, WorkspaceAccessError } from '@/lib/storage';
 import { EditorDialog, errorMessage, translate, type Editor, type RecordChange } from './forms';
 import { DebtEditorDialog, PaymentTargetDialog } from './debt-editor';
 import { DebtAccounts } from './debt-accounts';
@@ -15,6 +15,7 @@ import { Shipments } from './shipments';
 import { Dashboard, Ledger } from './views';
 import { Reports } from './reports';
 import { CashTransferEditor, Custody, CustodyExclusionEditor, InvoicePaymentEditor } from './custody';
+import { CustodyFundEditor, PersonCustody } from './person-custody';
 import { SignIn } from './sign-in';
 import { OwnerAccountDialog } from './owner-account';
 import { emailForLogin, normalizeOwnerPin, normalizeUsername } from '../../supabase/functions/owner-account/login';
@@ -44,6 +45,8 @@ export default function Workspace() {
   const [section, setSection] = useState<Section>('overview');
   const [pricingOpened, setPricingOpened] = useState(false);
   const [purchaseView, setPurchaseView] = useState<'purchase' | 'expense'>('purchase');
+  const [custodyView, setCustodyView] = useState<'main' | 'people'>('main');
+  const [custodyFundId, setCustodyFundId] = useState<string | null>(null);
   const [containerId, setContainerId] = useState<string | null>(null);
   const [manifestRefreshing, setManifestRefreshing] = useState(false);
   const [debtAccountId, setDebtAccountId] = useState<string | null>(null);
@@ -167,6 +170,8 @@ export default function Workspace() {
       setSection('overview');
       setPricingOpened(false);
       setPurchaseView('purchase');
+      setCustodyView('main');
+      setCustodyFundId(null);
       setContainerId(null);
       setDebtAccountId(null);
       setEditor(null);
@@ -191,6 +196,9 @@ export default function Workspace() {
       await saveAccountNote(change.value, change.expected);
     } else if (change.type === 'transfer') {
       await saveCashTransfer(change.value, change.expected, change.remove);
+    } else if (change.type === 'custody-fund') {
+      await saveCustodyFund(change.value, change.expected);
+      setCustodyFundId(change.value.id);
     } else if (change.type === 'entry') {
       const entry = change.value;
       if (change.receipt) entry.receipt_path = await uploadReceipt(change.receipt, entry.id);
@@ -243,11 +251,11 @@ export default function Workspace() {
   const readOnly = Boolean(data.read_only);
   const edit = (next: Editor) => { if (!readOnly || next.type === 'history') setEditor(next); };
   const expenseView = section === 'purchases' && purchaseView === 'expense';
-  const action = section === 'custody' ? t('استلام عهدة', 'Receive funds') : section === 'shipments' ? t('حاوية جديدة', 'New container') : expenseView ? t('إضافة مصروف', 'Add expense') :
+  const action = section === 'custody' ? (custodyView === 'people' ? t('عهدة جديدة', 'New custody fund') : t('استلام عهدة', 'Receive funds')) : section === 'shipments' ? t('حاوية جديدة', 'New container') : expenseView ? t('إضافة مصروف', 'Add expense') :
     section === 'purchases' || section === 'receipts' ? t('إضافة فاتورة', 'Add invoice') : section === 'debts' ? t('إضافة حركة', 'Add movement') : t('عملية جديدة', 'New transaction');
   function openEditor() {
     if (section === 'shipments') setEditor({ type: 'manifest' });
-    else if (section === 'custody') setEditor({ type: 'entry', kind: 'funding', fundingOnly: true });
+    else if (section === 'custody') setEditor(custodyView === 'people' ? { type: 'custody-fund' } : { type: 'entry', kind: 'funding', fundingOnly: true });
     else if (section === 'debts') {
       const account = debtAccounts(currentEntries).find(item => item.key === debtAccountId);
       const balances = [...(account?.balances.values() ?? [])];
@@ -294,7 +302,14 @@ export default function Workspace() {
         {!ready && !loadError && !error && <p role="status" className="panel empty">{t('جارٍ تحميل السجلات…', 'Loading records…')}</p>}
         {ready && <>
           {section === 'overview' && <Dashboard data={data} entries={currentEntries} lang={lang} navigate={navigate} onReceipt={receipt} edit={edit} />}
-          {section === 'custody' && <Custody data={data} lang={lang} edit={edit} onReceipt={receipt} />}
+          {section === 'custody' && <>
+            <div className="actions purchase-switch" role="group" aria-label={t('حسابات العهدة', 'Custody accounts')}>
+              <button className="btn secondary" aria-pressed={custodyView === 'main'} onClick={() => setCustodyView('main')}>{t('العهدة الرئيسية', 'Main custody')}</button>
+              <button className="btn secondary" aria-pressed={custodyView === 'people'} onClick={() => setCustodyView('people')}>{t('عهد لدى أشخاص', 'Funds held by others')}</button>
+            </div>
+            {custodyView === 'main' ? <Custody data={data} lang={lang} edit={edit} onReceipt={receipt} />
+              : <PersonCustody data={data} lang={lang} selected={custodyFundId} select={setCustodyFundId} edit={edit} onReceipt={receipt} />}
+          </>}
           {(section === 'ledger' || section === 'receipts') && <Ledger key={section} entries={entries} lang={lang} kind={section === 'receipts' ? 'receipts' : undefined} onReceipt={receipt} edit={edit} />}
           {section === 'purchases' && <>
             <div className="actions purchase-switch" role="group" aria-label={t('المشتريات والمصاريف', 'Purchases and expenses')}>
@@ -320,6 +335,8 @@ export default function Workspace() {
       ? <InvoicePaymentEditor original={editor.original} data={data} lang={lang} close={() => setEditor(null)} save={record} />
       : editor.type === 'transfer'
       ? <CashTransferEditor original={editor.original} lang={lang} close={() => setEditor(null)} save={record} />
+      : editor.type === 'custody-fund'
+      ? <CustodyFundEditor original={editor.original} lang={lang} close={() => setEditor(null)} save={record} />
       : editor.type === 'manifest'
       ? <ShipmentEditor container={editor.container} data={data} lang={lang} close={() => setEditor(null)} save={record} />
       : editor.type === 'purchase'

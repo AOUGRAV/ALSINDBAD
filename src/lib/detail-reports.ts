@@ -140,7 +140,7 @@ export function custodyReport(data: Dataset, from: string, to: string, lang: Lan
       row.transfer ? money(Math.abs(row.cash)) : 0, money(row.balance), gbp(row.balance), row.entry?.notes ?? row.transfer?.notes ?? '']),
     }, { title: t('المستبعد من العهدة', 'Excluded from custody'), columns: [textColumn(t('التاريخ', 'Date'), 16), textColumn(t('الحركة', 'Movement')), textColumn(t('الجهة', 'Party')),
       textColumn(t('الوصف', 'Description'), 36), amountColumn('SAR'), amountColumn('GBP'), textColumn(t('ملاحظات', 'Notes'), 36)],
-      rows: data.entries.filter(row => row.custody_excluded && !row.voided_at && (!from || row.date >= from) && (!to || row.date <= to))
+      rows: data.entries.filter(row => row.custody_excluded && !row.custody_fund_id && !row.voided_at && (!from || row.date >= from) && (!to || row.date <= to))
         .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
         .map(row => [row.date, t(...kindLabels[row.kind]), row.party, row.description, money(baseAmount(row)), gbp(baseAmount(row)), row.notes ?? '']),
     }],
