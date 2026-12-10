@@ -5,7 +5,7 @@ import { Check, X } from 'lucide-react';
 import { currencies, debtBalance, debtPrincipal, debtSide, minor, money, prepareDebtEntry, rateForSarTotal, today, toSar, type Currency, type Dataset, type Entry, type Lang } from '@/lib/domain';
 import { MoneyAmount, PoundEquivalent } from './money-amount';
 import { receiptAccept, receiptExtension } from '@/lib/receipt';
-import { convertLinkedPayment, debtAccounts, movementDirection, planDebtMovement, settlementChoices, type MovementDirection } from '@/lib/debt-accounts';
+import { convertLinkedPayment, debtAccounts, movementDirection, settlementChoices, type MovementDirection } from '@/lib/debt-accounts';
 import { poundsFromRiyals } from '@/lib/pounds';
 import { Field, errorMessage, translate, type DebtEditor, type RecordChange } from './forms';
 
@@ -39,7 +39,6 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
   const [scope, setScope] = useState<Entry['scope']>(original?.scope ?? movement?.scope ?? 'business');
   const [date, setDate] = useState(defaultDate);
   const [opening, setOpening] = useState(original?.opening ?? false);
-  const [separate, setSeparate] = useState(false);
   const [amount, setAmount] = useState(original ? (original.amount / 100).toFixed(2) : '');
   const [exchangeInput, setExchangeInput] = useState<'total' | 'rate'>(originalSar === 0 ? 'rate' : 'total');
   const [exchangeValue, setExchangeValue] = useState(() => {
@@ -51,14 +50,11 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const identity = useRef<Pick<Entry, 'id' | 'created_at'> | null>(null);
   const principal = minor(amount);
-  const canChooseDebt = movement && !opening && !separate;
+  const canChooseDebt = movement && !opening;
   const payableChoices = canChooseDebt ? settlementChoices(data.entries, party, 'give', '9999-12-31') : [];
   const receivableChoices = canChooseDebt ? settlementChoices(data.entries, party, 'take', '9999-12-31') : [];
   const choices = [...payableChoices, ...receivableChoices];
   const selected = choices.find(({ entry }) => entry.id === targetId);
-  const plan = movement && !targetId && party.trim() && date && principal > 0
-    ? planDebtMovement(data.entries, { party, date, amount: principal, currency, scope, direction, separate, opening }) : null;
-  const applied = plan ? principal - plan.remaining : 0;
   const enteringTotal = exchangeInput === 'total';
   const enteredTotal = minor(exchangeValue);
   const enteredRate = Number(exchangeValue);
@@ -174,9 +170,9 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
         const entry = prepareDebtEntry({ ...fields, debt: selected.entry }, data);
         await save({ type: 'entry', value: entry, reason: '', receipt });
       } else if (movement) {
-        if (!plan || !Number.isSafeInteger(principal) || principal > 100_000_000_000) throw new Error(t('تحقق من الاسم والمبلغ والتاريخ.', 'Check the name, amount, and date.'));
-        await save({ type: 'movement', value: { ...fields, party: party.trim(), direction, currency, scope, opening, separate,
-          category: t('ديون', 'Debts') }, allocations: plan.allocations, receipt });
+        if (!party.trim() || !date || !Number.isSafeInteger(principal) || principal < 1 || principal > 100_000_000_000) throw new Error(t('تحقق من الاسم والمبلغ والتاريخ.', 'Check the name, amount, and date.'));
+        await save({ type: 'movement', value: { ...fields, party: party.trim(), direction, currency, scope, opening,
+          category: t('ديون', 'Debts') }, receipt });
       } else {
         if (invalidConversion) throw new Error(t('تعذّر تحويل الدفعات ضمن مبلغ الدين. راجع المبلغ وسعر الصرف.', 'The converted payments do not fit this debt. Check the amount and exchange rate.'));
         const entry = prepareDebtEntry(debt ? { ...fields, debt } : {
@@ -232,7 +228,7 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
           </>}
           {choices.length > 0 && <Field title={t('الدين المرتبط (اختياري)', 'Linked debt (optional)')} wide>
             <select value={targetId} onChange={event => selectDebt(event.target.value)}>
-              <option value="">{t('توزيع تلقائي · الأقدم أولًا', 'Automatic allocation · oldest first')}</option>
+              <option value="">{t('بدون ربط', 'No linked debt')}</option>
               {payableChoices.length > 0 && <optgroup label={t('ديون علينا · سداد', 'We owe · Pay')}>
                 {payableChoices.map(({ entry, balance }) => <option key={entry.id} value={entry.id}>{debtChoiceLabel(entry, balance, lang)}</option>)}
               </optgroup>}
@@ -284,9 +280,6 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
             </select></Field>}
             <Field title={t('ملاحظة', 'Note')} wide><input name="note" maxLength={500} defaultValue={original?.description} /></Field>
             <Field title={original?.receipt_path ? t('استبدال المستند', 'Replace document') : t('إرفاق مستند', 'Attach document')} wide><input name="receipt" type="file" accept={receiptAccept} /></Field>
-            {movement && !opening && !selected && <label className="check-field field-wide"><input type="checkbox" checked={separate} onChange={event => setSeparate(event.target.checked)} />
-              {t('دين مستقل عن الرصيد الحالي', 'Separate from the current balance')}
-            </label>}
             {!debt && !selected && <label className="check-field field-wide"><input name="opening" type="checkbox" checked={opening} onChange={event => setOpening(event.target.checked)} />
               {t('دين قديم، بدون حركة جديدة في النقد', 'Existing debt with no new cash movement')}
             </label>}
@@ -297,10 +290,6 @@ export function DebtEditorDialog({ editor, data, lang, close, save }: {
           <p>{t('تتحوّل الدفعات المرتبطة إلى العملة الجديدة مع الحفاظ على قيمتها بالريال.', 'Linked payments will change currency and retain their recorded SAR value.')}</p>
           {converted.length > 0 && !invalidConversion && <p>{t('إجمالي الدفعات بعد التحويل', 'Total payments after conversion')} <MoneyAmount amount={convertedTotal} currency={currency} lang={lang} /></p>}
           {invalidConversion && <p role="alert">{t('راجع المبلغ وسعر الصرف حتى يتّسع الدين للدفعات بعد التحويل.', 'Check the amount and exchange rate so the debt covers the converted payments.')}</p>}
-        </div>}
-        {plan && <div className="form-note movement-preview">
-          {applied > 0 && <div>{direction === 'take' ? t('تحصيل من الدين القائم', 'Collected toward existing debt') : t('سداد من الدين القائم', 'Paid toward existing debt')} <MoneyAmount amount={applied} currency={currency} lang={lang} /></div>}
-          {plan.remaining > 0 && <div>{direction === 'take' ? t('دين جديد علينا', 'New amount we owe') : t('دين جديد لنا', 'New amount owed to us')} <MoneyAmount amount={plan.remaining} currency={currency} lang={lang} /></div>}
         </div>}
       </fieldset>
       {error && <p className="error-box" role="alert">{error}</p>}

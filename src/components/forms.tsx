@@ -5,7 +5,7 @@ import { Check, Paperclip, ScanText, X } from 'lucide-react';
 import { currencies, kinds, kindLabels, debtBalance, inventory, minor, today, toSar, validateEntry, validateLoad, type AccountNote, type CashTransfer, type Container, type ContainerDraft, type Currency, type CustodyFund, type Dataset, type Entry, type InvoiceLoadDraft, type Kind, type Lang, type LoadDraft } from '@/lib/domain';
 import { MoneyAmount, PoundEquivalent } from './money-amount';
 import { receiptAccept, receiptExtension } from '@/lib/receipt';
-import { type DebtMovement, type EntryRevision, type MovementAllocation, type MovementDirection } from '@/lib/debt-accounts';
+import { type DebtMovement, type EntryRevision, type MovementDirection } from '@/lib/debt-accounts';
 
 export const translate = (lang: Lang) => (ar: string, en: string) => lang === 'ar' ? ar : en;
 export const errorMessage = (error: unknown) => error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
@@ -26,7 +26,7 @@ export type RecordChange = { type: 'entry'; value: Entry; receipt?: File; origin
   { type: 'transfer'; value: CashTransfer; expected: number; remove?: boolean } |
   { type: 'custody-fund'; value: Omit<CustodyFund, 'revision'>; expected?: number } |
   { type: 'custody-exclusion'; original: Entry; excluded: boolean } |
-  { type: 'movement'; value: DebtMovement; allocations: MovementAllocation[]; receipt?: File } |
+  { type: 'movement'; value: DebtMovement; receipt?: File } |
   { type: 'manifest'; value: ContainerDraft; lines: InvoiceLoadDraft[]; expected?: number; expenses: import('@/lib/domain').ContainerExpenses } | { type: 'load'; value: LoadDraft } |
   { type: 'void'; original: Entry; reason: string };
 type Scan = Awaited<ReturnType<typeof import('@/lib/scan-invoice').scanInvoice>>;

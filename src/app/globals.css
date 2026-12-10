@@ -182,7 +182,6 @@ tr:last-child td { border-bottom: 0; }
 .account-part { align-items: center; flex-wrap: wrap; }
 .account-movement .account-row-actions { margin-top: 0; }
 .account-row-actions small { flex-basis: 100%; text-align: end; }
-.movement-preview { margin-top: 10px; }
 .split-line { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #ece8e1; padding: 7px 0; font-size: 12px; }
 .split-line > :not(.btn) { min-width: 0; overflow-wrap: anywhere; }
 .total-line { color: var(--brand); }

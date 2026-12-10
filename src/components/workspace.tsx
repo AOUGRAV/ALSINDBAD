@@ -209,7 +209,7 @@ export default function Workspace() {
       await reassignDebtPayment(change.debtId, change.rows);
     } else if (change.type === 'movement') {
       const path = change.receipt ? await uploadReceipt(change.receipt, change.value.id) : undefined;
-      await saveDebtMovement(change.value, change.allocations, path);
+      await saveDebtMovement(change.value, path);
       setDebtAccountId(debtAccountKey(change.value.party));
     } else if (change.type === 'void') {
       await reviseEntry(change.original, change.reason, null);

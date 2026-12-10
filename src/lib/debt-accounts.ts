@@ -2,8 +2,7 @@ import { debtPrincipal, debtSide, rateForSarTotal, toSar, type Entry } from './d
 
 export type MovementDirection = 'take' | 'give';
 export type DebtMovement = Pick<Entry, 'id' | 'party' | 'date' | 'currency' | 'scope' | 'amount' | 'rate' | 'method' | 'description' | 'category' | 'opening'> &
-  { direction: MovementDirection; separate: boolean };
-export type MovementAllocation = { debt_id: string; amount: number };
+  { direction: MovementDirection };
 export type EntryRevision = Pick<Entry, 'id' | 'revision'>;
 type Balance = Pick<Entry, 'currency' | 'scope' | 'amount'>;
 
@@ -40,7 +39,6 @@ export function debtAccounts(entries: Entry[]) {
   return [...accounts.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-type PlanInput = Pick<DebtMovement, 'party' | 'currency' | 'scope' | 'date' | 'direction' | 'amount' | 'separate' | 'opening'>;
 export function settlementChoices(entries: Entry[], party: string, direction: MovementDirection, date: string) {
   const key = debtAccountKey(party);
   const opposite = direction === 'take' ? 'receivable' : 'payable';
@@ -48,20 +46,6 @@ export function settlementChoices(entries: Entry[], party: string, direction: Mo
   return entries.filter(e => !e.voided_at && e.date <= date && debtAccountKey(e.party) === key && debtSide(e) === opposite)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id.localeCompare(b.id)))
     .map(entry => ({ entry, balance: debtPrincipal(entry) - (paid.get(entry.id) ?? 0) })).filter(({ balance }) => balance > 0);
-}
-
-export function planDebtMovement(entries: Entry[], movement: PlanInput) {
-  const allocations: MovementAllocation[] = [];
-  let remaining = movement.amount;
-  if (!Number.isSafeInteger(remaining) || remaining <= 0 || movement.separate || movement.opening) return { allocations, remaining };
-  for (const { entry: debt, balance } of settlementChoices(entries, movement.party, movement.direction, movement.date)) {
-    if (debt.currency !== movement.currency || debt.scope !== movement.scope) continue;
-    const amount = Math.min(remaining, balance);
-    allocations.push({ debt_id: debt.id, amount });
-    remaining -= amount;
-    if (remaining === 0) break;
-  }
-  return { allocations, remaining };
 }
 
 export function convertLinkedPayment(payment: Entry, currency: Entry['currency'], debtRate: number) {

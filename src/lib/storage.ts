@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { type AccountNote, type CashTransfer, type CustodyFund, type Dataset, type Entry, type Container, type ContainerDraft, type ContainerExpenses, type InvoiceLoadDraft, type LoadDraft } from './domain';
 import { receiptExtension } from './receipt';
-import { type DebtMovement, type EntryRevision, type MovementAllocation } from './debt-accounts';
+import { type DebtMovement, type EntryRevision } from './debt-accounts';
 import { downloadBlob } from './download-report';
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -62,9 +62,9 @@ export async function saveEntry(entry: Entry) {
   const { error } = await supabase().rpc('record_entry', { payload: entryPayload(entry) });
   if (error) throw error;
 }
-export async function saveDebtMovement(movement: DebtMovement, allocations: MovementAllocation[], receiptPath?: string) {
+export async function saveDebtMovement(movement: DebtMovement, receiptPath?: string) {
   const { error } = await supabase().rpc('record_debt_movement', {
-    payload: { ...movement, receipt_path: receiptPath ?? null }, expected_allocations: allocations,
+    payload: { ...movement, separate: true, receipt_path: receiptPath ?? null }, expected_allocations: [],
   });
   if (error) throw error;
 }
